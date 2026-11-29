@@ -278,7 +278,7 @@ export default function Home() {
     const dimensionSummary:Record<string,any[]>={};
     (datasetProfile.dimensionColumns||[]).filter((key:string)=>!/(employee.?id|student.?id|patient.?id|customer.?id|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(key)).slice(0,8).forEach((key:string)=>{
       const groups=new Map<string,{count:number,sum:number}>();
-      filtered.forEach(r=>{const label=String(r.raw?.[key]??"Missing");const v=groups.get(label)||{count:0,sum:0};v.count++;v.sum+=Number(r.raw?.[datasetProfile.metric]??0)||0;groups.set(label,v);});
+      filtered.forEach(r=>{const label=String(r.raw?.[key]??"Missing");const v=groups.get(label)||{count:0,sum:0};v.count++;v.sum+=datasetProfile.metric==="Record count"?1:(Number(r.raw?.[datasetProfile.metric]??0)||0);groups.set(label,v);});
       dimensionSummary[key]=[...groups.entries()].map(([name,v])=>({name,records:v.count,metric_sum:Number(v.sum.toFixed(2))})).sort((a,b)=>b.metric_sum-a.metric_sum).slice(0,30);
     });
     return {
