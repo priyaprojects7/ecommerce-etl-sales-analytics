@@ -95,7 +95,7 @@ function normalizeRow(raw: RowData, i: number): Order | null {
   const numericKeys=entries.filter(([k])=>k!==dateKey).map(([k])=>({key:k,values:entries.slice(0,Math.min(entries.length,200)).map(([,v])=>parseNumber(v)).filter((v):v is number=>v!==null),score:0}));
   const measureWords=/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i;
   const excludedWords=/(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i;
-  const candidates=numericKeys.filter(x=>x.values.length>=Math.max(1,Math.floor(entries.length*.25))&&!excludedWords.test(x.key));
+  const candidates=numericKeys.filter(x=>x.values.length>=1&&!excludedWords.test(x.key));
   const chosen=candidates.sort((a,b)=>{
     const score=(x:typeof a)=> (measureWords.test(x.key)?100:0)+(x.key.toLowerCase().includes("weekly_sales")?50:0)+(x.values.length/Math.max(entries.length,1))*10;
     return score(b)-score(a);
@@ -288,8 +288,8 @@ export default function Home() {
 
   return <main className="shell">
     <aside className={sidebarOpen?"sidebar":"sidebar collapsed"}>
-      <div className="brand"><div className="brand-mark"><Activity size={19}/></div>{sidebarOpen&&<div><div className="brand-name">PULSE<span>.</span></div><div className="brand-sub">COMPANY INTELLIGENCE</div></div>}</div>
-      <div className="workspace-switch"><div className="workspace-avatar">N</div>{sidebarOpen&&<><div className="workspace-copy"><b>Northstar Commerce</b><small>Workspace · Free plan</small></div><ChevronDown size={15}/></>}</div>
+      <div className="brand"><div className="brand-mark"><Activity size={19}/></div>{sidebarOpen&&<div><div className="brand-name">PULSE<span>.</span></div><div className="brand-sub">DATA INTELLIGENCE</div></div>}</div>
+      <div className="workspace-switch"><div className="workspace-avatar">N</div>{sidebarOpen&&<><div className="workspace-copy"><b>My Workspace</b><small>Dataset workspace</small></div><ChevronDown size={15}/></>}</div>
       {nav.map((item,i)=><div key={item.label}>{item.section&&sidebarOpen&&<div className="nav-section">{item.section}</div>}<button className={"nav-item "+(active===item.label?"active":"")} onClick={()=>setActive(item.label)} title={item.label}><item.icon size={17}/>{sidebarOpen&&<span>{item.label}</span>}{sidebarOpen&&active===item.label&&<span className="nav-dot"/>}</button></div>)}
       <div className="sidebar-bottom"><button className="nav-item"><Settings2 size={17}/>{sidebarOpen&&"Settings"}</button><button className="nav-item"><LifeBuoy size={17}/>{sidebarOpen&&"Help & support"}</button><div className="profile"><div className="profile-avatar">TS</div>{sidebarOpen&&<div><b>Thushara Siram</b><small>Personal workspace</small></div>}</div></div>
     </aside>
