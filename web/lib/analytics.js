@@ -17,7 +17,19 @@ const parseDateValue = (value) => {
 };
 
 function buildGeneratedChartData(chart, rows) {
-  const chartRows = chart.productName ? rows.filter((row) => row.product === chart.productName) : rows;
+  let chartRows = chart.productName ? rows.filter((row) => row.product === chart.productName) : rows;
+  if (chart.dateWindowMonths && chartRows.length) {
+    const dated = chartRows.map((row) => parseDateValue(row.date)).filter(Boolean);
+    if (dated.length) {
+      const latest = chart.dateAnchor ? new Date(Number(chart.dateAnchor)) : new Date(Math.max(...dated.map((date) => date.getTime())));
+      const cutoff = new Date(latest);
+      cutoff.setMonth(cutoff.getMonth() - Number(chart.dateWindowMonths));
+      chartRows = chartRows.filter((row) => {
+        const date = parseDateValue(row.date);
+        return date && date >= cutoff;
+      });
+    }
+  }
   if (chart.chartType === "scatter") {
     return chartRows.map((row, index) => ({
       name: String(row.id || "Record " + (index + 1)),
@@ -55,7 +67,7 @@ function buildGeneratedChartData(chart, rows) {
 
   const result = [...grouped.values()].map((entry) => ({
     name: entry.name,
-    value: aggregation === "average" && entry.count ? entry.value / entry.count : entry.value,
+    value: aggregation === "count" ? entry.count : aggregation === "average" && entry.count ? entry.value / entry.count : entry.value,
     sortKey: entry.sortKey,
     records: entry.count
   }));
