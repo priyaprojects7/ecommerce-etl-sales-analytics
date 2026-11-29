@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
+import { buildGeneratedChartData } from "../lib/analytics";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays,
   ChevronDown, ChevronRight, CircleHelp, Command, Download, FileSpreadsheet, Filter,
@@ -35,32 +36,6 @@ function demoRows(): Order[] {
     rows.push({id:"ORD-"+(71000+i),date:d,customer:"Customer "+String(1+(i*13)%178).padStart(3,"0"),city:cities[(i*11)%cities.length],category,product,qty,sales,cost:sales*(.43+((i%7)*.025)),status:i%19===0?"Returned":i%11===0?"Pending":"Completed"});
   }
   return rows;
-}
-
-function buildGeneratedChartData(chart: any, rows: Order[]) {
-  let chartRows = chart.productName ? rows.filter(r=>r.product===chart.productName) : rows;
-  if (chart.dateWindowMonths && chartRows.length) {
-    const latest = chart.dateAnchor ? Number(chart.dateAnchor) : Math.max(...chartRows.map(r=>r.date.getTime()));
-    const cutoff = new Date(latest); cutoff.setMonth(cutoff.getMonth()-Number(chart.dateWindowMonths));
-    chartRows = chartRows.filter(r=>r.date>=cutoff);
-  }
-  if (chart.chartType === "scatter") {
-    if(chart.scatterXField&&chart.scatterYField) return chartRows.map((r,i)=>({name:String(r.id||"Record "+(i+1)),x:Number(String(r.raw?.[chart.scatterXField]??"").replace(/[$,%\\s,]/g,"")),y:Number(String(r.raw?.[chart.scatterYField]??"").replace(/[$,%\\s,]/g,""))})).filter(v=>Number.isFinite(v.x)&&Number.isFinite(v.y)).slice(0,500);
-    const grouped = new Map<string, { units: number; sales: number }>();
-    chartRows.forEach(r => { const v=grouped.get(r.product)||{units:0,sales:0}; v.units+=r.qty; v.sales+=r.sales; grouped.set(r.product,v); });
-    return [...grouped.entries()].map(([name,v])=>({name,x:v.units?v.sales/v.units:0,y:v.units})).filter(v=>v.x>0&&v.y>0).slice(0,100);
-  }
-  const key = chart.groupBy || "category";
-  if (key==="month") chartRows=chartRows.filter(r=>r.date.getTime()>0);
-  const grouped = new Map<string,{sales:number;units:number;orders:Set<string>;sortKey:number}>();
-  chartRows.forEach(r=>{
-    const sortKey=key==="month"?new Date(r.date.getFullYear(),r.date.getMonth(),1).getTime():0;
-    const name=key==="month"?r.date.toLocaleString("en-US",{month:"short",year:"numeric"}):String((r as any)[key]||"Unspecified");
-    const v=grouped.get(name)||{sales:0,units:0,orders:new Set<string>(),sortKey};
-    v.sales+=r.sales;v.units+=r.qty;v.orders.add(r.id);grouped.set(name,v);
-  });
-  const result=[...grouped.entries()].map(([name,v])=>({name,value:chart.metric==="orders"?v.orders.size:chart.metric==="units"?v.units:chart.metric==="average_order_value"?(v.orders.size?v.sales/v.orders.size:0):v.sales,sortKey:v.sortKey}));
-  return (key==="month"?result.sort((a,b)=>a.sortKey-b.sortKey):result.sort((a,b)=>b.value-a.value)).slice(0,key==="month"?48:12);
 }
 
 const demo = demoRows();
