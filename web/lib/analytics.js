@@ -3,8 +3,8 @@ const parseNumericValue = (value) => {
   if (value === null || value === undefined || String(value).trim() === "") return null;
   const source = String(value).trim();
   const accounting = source.startsWith("(") && source.endsWith(")") ? "-" + source.slice(1, -1) : source;
-  const normalized = accounting.replace(/[$,%\\s]/g, "").replace(/,/g, "");
-  if (!/^-?\\d+(\\.\\d+)?$/.test(normalized)) return null;
+  const normalized = accounting.replace(/[$,%\s]/g, "").replace(/,/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
   const result = Number(normalized);
   return Number.isFinite(result) ? result : null;
 };
