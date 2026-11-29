@@ -94,7 +94,7 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
   else if(dateRaw!==undefined){const d=new Date(dateRaw);if(!Number.isNaN(d.getTime()))parsedDate=d;}
   const numericKeys=entries.filter(([k])=>k!==dateKey).map(([k,v])=>({key:k,values:parseNumber(v)===null?[]:[parseNumber(v)!],score:0}));
   const measureWords=/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i;
-  const excludedWords=/(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i;
+  const excludedWords=/(^|_)(id|code|zip|postal|year|month|day|flag|index|number|store|employee|student|patient)(_|$)/i;
   const candidates=numericKeys.filter(x=>x.values.length>=1&&!excludedWords.test(x.key));
   const chosen=candidates.sort((a,b)=>{
     const score=(x:typeof a)=> (measureWords.test(x.key)?100:0)+(x.key.toLowerCase().includes("weekly_sales")?50:0)+(x.values.length/Math.max(entries.length,1))*10;
@@ -219,7 +219,8 @@ export default function Home() {
       const numericColumns=headers.filter(k=>raw.slice(0,200).filter(row=>row[k]!==""&&row[k]!==null&&row[k]!==undefined).length>0&&raw.slice(0,200).filter(row=>{const v=row[k];return v!==""&&v!==null&&v!==undefined&&Number.isFinite(typeof v==="number"?v:Number(String(v).replace(/[$,%\\s,]/g,"")));}).length>=Math.max(2,Math.floor(Math.min(raw.length,200)*.25)));
       const dateColumn=headers.find(k=>/date|time|timestamp|week|month|period/i.test(k))||null;
       const categoricalColumns=headers.filter(k=>!numericColumns.includes(k)&&k!==dateColumn);
-      const primaryMeasure=numericColumns.find(k=>/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i.test(k))||numericColumns[0]||null;
+      const measureCandidates=numericColumns.filter(k=>!/(^|_)(id|code|zip|postal|year|month|day|flag|index|number|store|employee|student|patient)(_|$)/i.test(k));
+      const primaryMeasure=measureCandidates.find(k=>/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i.test(k))||measureCandidates[0]||null;
       const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure)).filter(Boolean) as Order[];
       if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
       const name=(file.name+" "+headers.join(" ")).toLowerCase();
@@ -265,7 +266,7 @@ export default function Home() {
     const correlations:Record<string,any>={};
     const numericKeys=Object.keys(numericValues).slice(0,12);
     numericKeys.forEach((a,i)=>numericKeys.slice(i+1).forEach(b=>{
-      const pairs=filtered.map(r=>[Number(String(r.raw?.[a]??"").replace(/[$,%\\s,]/g,"")),Number(String(r.raw?.[b]??"").replace(/[$,%\\s,]/g,""))] as [number,number]).filter(pair=>Number.isFinite(pair[0])&&Number.isFinite(pair[1]));
+      const pairs=filtered.map(r=>[Number(String(r.raw?.[a]??"").replace(/[$,%\\s,]/g,"")),Number(String(r.raw?.[b]??"").replace(/[$,%\\s,]/g,""))] as [number,number]).filter((pair,i)=>{const ra=filtered[i]?.raw?.[a],rb=filtered[i]?.raw?.[b];return ra!==null&&ra!==undefined&&String(ra).trim()!==""&&rb!==null&&rb!==undefined&&String(rb).trim()!==""&&Number.isFinite(pair[0])&&Number.isFinite(pair[1]);});
       if(pairs.length<3)return;
       const mx=pairs.reduce((s,p)=>s+p[0],0)/pairs.length,my=pairs.reduce((s,p)=>s+p[1],0)/pairs.length;
       const numerator=pairs.reduce((s,p)=>s+(p[0]-mx)*(p[1]-my),0);
