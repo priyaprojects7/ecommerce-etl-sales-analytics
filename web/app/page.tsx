@@ -107,7 +107,7 @@ function normalizeRow(raw: RowData, i: number): Order | null {
   const id=String(find("order_id","employee_id","student_id","patient_id","store","customer_id","invoice_id","transaction_id","id")??"ROW-"+(i+1));
   const categoricalKeys=entries.filter(([k])=>k!==dateKey&&k!==measure&&!numericKeys.some(n=>n.key===k)).map(([k])=>k);
   const identifierKeys=entries.filter(([k])=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code)(_|$)/i.test(k)).map(([k])=>k);
-  const dimensionKeys=[...new Set([...categoricalKeys,...identifierKeys])];
+  const dimensionKeys=[...new Set([...categoricalKeys,...identifierKeys])].filter(k=>!/(employee.?name|student.?name|patient.?name|customer.?name|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(k));
   const categoryKey=dimensionKeys.find(k=>/(department|category|team|region|segment|class|group|type|store)/i.test(k))||dimensionKeys[0];
   const productKey=dimensionKeys.find(k=>k!==categoryKey&&/(product|role|job|subject|course|item|title|position|holiday|shift)/i.test(k))||dimensionKeys.find(k=>k!==categoryKey);
   const customerKey=categoricalKeys.find(k=>/(employee|student|patient|customer|person|name)/i.test(k));
@@ -264,7 +264,7 @@ export default function Home() {
       total_units:filtered.reduce((a,r)=>a+r.qty,0),
       total_cost:Number(filtered.reduce((a,r)=>a+r.cost,0).toFixed(2)),
       dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,
-      groups:{category:summarize("category"),product:summarize("product"),customer:summarize("customer"),city:summarize("city"),month:summarize("month")}
+      groups:{category:summarize("category"),product:summarize("product"),customer:datasetProfile.kind==="Retail / sales"?summarize("customer"):[],city:datasetProfile.kind==="Retail / sales"?summarize("city"):[],month:summarize("month")}
     };
   },[filtered,datasetProfile]);
 
