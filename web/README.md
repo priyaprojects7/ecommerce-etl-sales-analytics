@@ -49,3 +49,21 @@ To enable AI answers:
 The key is read only by the Next.js server route at `/api/chat`; it is not sent to the browser. Do not commit `.env.local` or paste the key into chat.
 
 The current AI context includes up to 250 rows from the active filtered view. The assistant explains this limitation and should not be treated as an audited financial system. More complete aggregation, saved named conversations, user accounts, and server-side dataset storage are planned for the FastAPI-backed release.
+
+
+## Dynamic chart engine
+
+AI-generated charts use the exact detected source columns rather than a fixed retail-only grouping list. Bar and pie charts can group by any detected dimension; line and area charts use the detected date field; scatter charts use any two detected numeric fields. Numeric aggregations include sum, average, count, minimum and maximum. Missing or invalid values are excluded from numeric aggregates, and chart results are recalculated from the current dashboard filters.
+
+## Quality checks
+
+Run the web checks from this directory:
+
+```bash
+npm ci
+npm test
+npx tsc --noEmit
+npm run build
+```
+
+The analytics tests cover currency/number parsing, arbitrary dimension grouping, sum/average/count aggregation and scatter points. GitHub Actions runs these checks for changes to both `main` and `product-redesign`.
