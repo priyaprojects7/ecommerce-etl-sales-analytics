@@ -207,7 +207,7 @@ export default function Home() {
         const book=XLSX.read(await file.arrayBuffer(),{type:"array"});
         raw=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{defval:""}) as RowData[];
       } else if(file.name.endsWith(".json")) {
-        const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.orders||[]);
+        const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
       } else throw new Error("Use CSV, Excel or JSON for now.");
       const normalized=raw.map(normalizeRow).filter(Boolean) as Order[];
       if(!normalized.length) throw new Error("This file has no readable data rows. Check that the first row contains column headers and try again.");
@@ -220,7 +220,10 @@ export default function Home() {
       const kind=/employee|staff|attendance|salary|department|performance/.test(name)?"Workforce / HR":/student|grade|school|course|exam|education/.test(name)?"Education":/patient|diagnosis|hospital|health|medical/.test(name)?"Healthcare":/stock|portfolio|investment|transaction|expense|budget/.test(name)?"Finance":/sales|revenue|order|retail|store|product/.test(name)?"Retail / sales":"General dataset";
       const identifierColumns=headers.filter(k=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code|flag)(_|$)/i.test(k));
       const dimensionColumns=[...new Set([...categoricalColumns,...identifierColumns])];
-      const profile={kind,metric:primaryMeasure||"Record count",numericColumns,categoricalColumns,dimensionColumns,dateColumn,rowCount:normalized.length,fieldCount:headers.length,headers};
+      const duplicateCount=raw.length-new Set(raw.map(row=>JSON.stringify(row))).size;
+      const missingCells=raw.reduce((sum,row)=>sum+headers.filter(h=>row[h]===null||row[h]===undefined||String(row[h]).trim()==="").length,0);
+      const totalCells=raw.length*headers.length;
+      const profile={kind,metric:primaryMeasure||"Record count",numericColumns,categoricalColumns,dimensionColumns,dateColumn,rowCount:normalized.length,fieldCount:headers.length,headers,quality:{duplicateRows:duplicateCount,missingCells,missingPercent:totalCells?Number((missingCells/totalCells*100).toFixed(1)):0}};
       setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
@@ -331,7 +334,7 @@ export default function Home() {
           <div style={{display:"flex",gap:22,flexWrap:"wrap",marginTop:8,fontSize:11,color:"#b9bdcb"}}>
             <span><b style={{color:"#eef0f7"}}>Type:</b> {datasetProfile.kind}</span><span><b style={{color:"#eef0f7"}}>Rows:</b> {filtered.length.toLocaleString()}</span><span><b style={{color:"#eef0f7"}}>Columns:</b> {datasetProfile.fieldCount||datasetProfile.headers?.length||"—"}</span><span><b style={{color:"#eef0f7"}}>Primary measure:</b> {primaryMetricLabel}</span><span><b style={{color:"#eef0f7"}}>Date field:</b> {datasetProfile.dateColumn||"Not detected"}</span>
           </div>
-          <div style={{fontSize:10,color:"#858b9d",marginTop:7}}>Numeric fields: {(datasetProfile.numericColumns||[]).join(", ")||"None detected"} · Dimensions: {(datasetProfile.dimensionColumns||[]).join(", ")||"None detected"}</div>
+          <div style={{fontSize:10,color:"#858b9d",marginTop:7}}>Numeric fields: {(datasetProfile.numericColumns||[]).join(", ")||"None detected"} · Dimensions: {(datasetProfile.dimensionColumns||[]).join(", ")||"None detected"}</div><div style={{fontSize:10,color:"#858b9d",marginTop:5}}>Data quality: {datasetProfile.quality?.duplicateRows??0} exact duplicate rows · {datasetProfile.quality?.missingCells??0} missing cells ({datasetProfile.quality?.missingPercent??0}%)</div>
         </div>
         <div className="section-line"><span>PERFORMANCE SNAPSHOT</span><span className="updated">Updated just now <span>·</span> Live filters</span></div>
         <div className="kpi-grid">
