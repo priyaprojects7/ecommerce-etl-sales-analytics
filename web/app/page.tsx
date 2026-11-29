@@ -290,6 +290,32 @@ export default function Home() {
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="pulse_filtered_dataset.csv";a.click();URL.revokeObjectURL(url);
   }
 
+  function exportAnalysisReport() {
+    const report = {
+      product: "PULSE Company Intelligence",
+      exportedAt: new Date().toISOString(),
+      dataset,
+      filters: { dateRange: range, category, status: statusFilter, search },
+      profile: datasetProfile,
+      summary: {
+        filteredRecords: filtered.length,
+        primaryMeasure: primaryMetricLabel,
+        primaryMeasureTotal: primaryMetricTotal,
+        primaryMeasureAverage: averagePrimaryMetric,
+        distinctCategories: new Set(filtered.map(r => r.category)).size,
+        dateStart: minDate?.getTime() > 0 ? minDate.toISOString() : null,
+        dateEnd: maxDate?.getTime() > 0 ? maxDate.toISOString() : null
+      },
+      conversations: chatHistory
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pulse-analysis-report.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return <main className="shell">
     <aside className={sidebarOpen?"sidebar":"sidebar collapsed"}>
       <div className="brand"><div className="brand-mark"><Activity size={19}/></div>{sidebarOpen&&<div><div className="brand-name">PULSE<span>.</span></div><div className="brand-sub">DATA INTELLIGENCE</div></div>}</div>
@@ -305,7 +331,7 @@ export default function Home() {
       <div className="content">
         <div className="page-heading">
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>Explore patterns, compare groups and ask questions about the fields in your dataset.</p></div>
-          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
+          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
           <div className="kpi-grid">
