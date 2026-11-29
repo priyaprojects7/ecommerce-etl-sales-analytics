@@ -10,4 +10,4 @@ export type PulseChartConfig = {
   productName?: string;
 };
 export function parseNumericValue(value: unknown): number | null;
-export function buildGeneratedChartData(chart: PulseChartConfig, rows: Array<{id?: string; date?: Date; product?: string; sales?: number; raw?: Record<string, unknown>}): Array<{name: string; value?: number; x?: number; y?: number; records?: number; sortKey?: number}>;
+export function buildGeneratedChartData(chart: PulseChartConfig, rows: Array<{id?: string; date?: Date; product?: string; sales?: number; raw?: Record<string, unknown>}>): Array<{name: string; value?: number; x?: number; y?: number; records?: number; sortKey?: number}>;
