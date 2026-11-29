@@ -167,6 +167,10 @@ export default function Home() {
   const totalOrders = new Set(filtered.map(r=>r.id)).size;
   const units = filtered.reduce((a,r)=>a+r.qty,0);
   const aov = totalOrders ? totalSales/totalOrders : 0;
+  const isRetailDataset = datasetProfile.kind === "Retail / sales";
+  const primaryMetricLabel = String(datasetProfile.metric || "Primary measure");
+  const averagePrimaryMetric = filtered.length ? totalSales/filtered.length : 0;
+  const primaryDimensionLabel = String(datasetProfile.dimensionColumns?.[0] || "Groups");
   const hasCost = filtered.some(r=>r.cost>0);
   const profit = filtered.reduce((a,r)=>a+(r.sales-r.cost),0);
   const categories = [...new Set(rows.map(r=>r.category))].sort();
@@ -296,11 +300,11 @@ export default function Home() {
     <section className="main-area">
       <header className="topbar">
         <div className="top-left"><button className="icon-btn" onClick={()=>setSidebarOpen(!sidebarOpen)}><PanelLeftClose size={18}/></button><span className="crumb">Workspace</span><ChevronRight size={14}/><b>{active}</b></div>
-        <div className="top-actions"><div className="searchbox"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search orders, products, customers..."/><kbd>⌘ K</kbd></div><button className="chat-launch" onClick={()=>setChatOpen(true)}><Bot size={16}/> Ask PULSE</button><button className="icon-btn"><Bell size={17}/><i/></button><button className="avatar-small">TS</button></div>
+        <div className="top-actions"><div className="searchbox"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search this dataset..."/><kbd>⌘ K</kbd></div><button className="chat-launch" onClick={()=>setChatOpen(true)}><Bot size={16}/> Ask PULSE</button><button className="icon-btn"><Bell size={17}/><i/></button><button className="avatar-small">TS</button></div>
       </header>
       <div className="content">
         <div className="page-heading">
-          <div><div className="eyebrow"><span className="live-dot"/> BUSINESS PERFORMANCE <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Good afternoon. Here's your business.":active}</h1><p>See what's moving, understand why, and decide what to do next.</p></div>
+          <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>Explore patterns, compare groups and ask questions about the fields in your dataset.</p></div>
           <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
@@ -321,12 +325,16 @@ export default function Home() {
         {active==="Overview"&&<>        {notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice("")}><X size={14}/></button></div>}
         <div className="toolbar"><div className="dataset-label"><span className="file-icon"><FileSpreadsheet size={16}/></span><span><b>{dataset}</b><small>{rows.length.toLocaleString()} rows · {categories.length} categories</small></span><span className="connected">● Connected</span></div><div className="toolbar-right"><span className="muted-label"><CalendarDays size={14}/> Period</span><select value={range} onChange={e=>setRange(e.target.value)}><option>All time</option><option>12 months</option><option>6 months</option><option>90 days</option><option>30 days</option></select><select value={category} onChange={e=>setCategory(e.target.value)}><option>All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select><button className="filter-btn" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen}><Filter size={15}/> Filters <ChevronDown size={13}/></button></div></div>
         {filtersOpen&&<div className="filter-popover"><label>Order status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>All statuses</option>{[...new Set(rows.map(r=>r.status))].sort().map(v=><option key={v}>{v}</option>)}</select></label><button className="secondary-btn compact" onClick={()=>{setStatusFilter("All statuses");setCategory("All categories");setSearch("");setRange("All time");}}>Clear filters</button><button className="text-btn" onClick={()=>setFiltersOpen(false)}>Done</button></div>}
+        <div className="panel" style={{marginBottom:15,padding:"13px 16px"}}>
+          <div className="panel-kicker">AUTOMATIC DATASET DIAGNOSIS</div>
+          <div style={{display:"flex",gap:22,flexWrap:"wrap",marginTop:8,fontSize:11,color:"#b9bdcb"}}>
+            <span><b style={{color:"#eef0f7"}}>Type:</b> {datasetProfile.kind}</span><span><b style={{color:"#eef0f7"}}>Rows:</b> {filtered.length.toLocaleString()}</span><span><b style={{color:"#eef0f7"}}>Columns:</b> {datasetProfile.fieldCount||datasetProfile.headers?.length||"—"}</span><span><b style={{color:"#eef0f7"}}>Primary measure:</b> {primaryMetricLabel}</span><span><b style={{color:"#eef0f7"}}>Date field:</b> {datasetProfile.dateColumn||"Not detected"}</span>
+          </div>
+          <div style={{fontSize:10,color:"#858b9d",marginTop:7}}>Numeric fields: {(datasetProfile.numericColumns||[]).join(", ")||"None detected"} · Dimensions: {(datasetProfile.dimensionColumns||[]).join(", ")||"None detected"}</div>
+        </div>
         <div className="section-line"><span>PERFORMANCE SNAPSHOT</span><span className="updated">Updated just now <span>·</span> Live filters</span></div>
         <div className="kpi-grid">
-          <Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Current selection · comparison unavailable" icon={Wallet} tint="violet" spark={[]}/>
-          <Kpi title="Orders" value={totalOrders.toLocaleString()} change="" positive={false} note="Unique orders in current selection" icon={ShoppingBag} tint="mint" spark={[]}/>
-          <Kpi title="Average order value" value={money(aov)} change="" positive={false} note="Sales divided by unique orders" icon={Target} tint="amber" spark={[]}/>
-          <Kpi title={hasCost?"Gross profit":"Units sold"} value={hasCost?shortMoney(profit):units.toLocaleString()} change="" positive={false} note={hasCost?"Estimated from supplied costs":"Quantity purchased"} icon={hasCost?TrendingUp:Boxes} tint="blue" spark={[]}/>
+          {isRetailDataset?<><Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Current selection" icon={Wallet} tint="violet" spark={[]}/><Kpi title="Orders / records" value={totalOrders.toLocaleString()} change="" positive={false} note="Distinct identifiers" icon={ShoppingBag} tint="mint" spark={[]}/><Kpi title="Average per order" value={money(aov)} change="" positive={false} note="Sales divided by distinct IDs" icon={Target} tint="amber" spark={[]}/><Kpi title={hasCost?"Gross profit":"Units / records"} value={hasCost?shortMoney(profit):units.toLocaleString()} change="" positive={false} note={hasCost?"Estimated from supplied costs":"Quantity or record count"} icon={hasCost?TrendingUp:Boxes} tint="blue" spark={[]}/></>:<><Kpi title="Records" value={filtered.length.toLocaleString()} change="" positive={false} note="Rows in current selection" icon={FileSpreadsheet} tint="violet" spark={[]}/><Kpi title={primaryMetricLabel+" · total"} value={shortMoney(totalSales)} change="" positive={false} note="Sum of detected measure" icon={Activity} tint="mint" spark={[]}/><Kpi title={primaryMetricLabel+" · average"} value={averagePrimaryMetric.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Average across records" icon={Target} tint="amber" spark={[]}/><Kpi title={"Unique "+primaryDimensionLabel} value={new Set(filtered.map(r=>r.category)).size.toLocaleString()} change="" positive={false} note="Distinct dimension values" icon={Users} tint="blue" spark={[]}/></>}
         </div>
         <div className="grid-main">
           <div className="panel revenue-panel">
@@ -356,14 +364,14 @@ export default function Home() {
       <div className="chat-backdrop" onClick={()=>setChatOpen(false)}></div>
       <aside className="chat-drawer">
         <div className="chat-header"><div className="chat-brand"><div className="chat-brand-icon"><Bot size={18}/></div><div><b>Ask PULSE</b><small>AI data analyst · {dataset}</small></div></div><div className="chat-header-actions"><button title="Clear chat history" onClick={()=>{if(confirm("Clear all saved PULSE conversations from this browser?")){setChatHistory([]);}}}><Trash2 size={16}/></button><button onClick={()=>setChatOpen(false)}><X size={18}/></button></div></div>
-        <div className="chat-context"><Sparkles size={14}/> Answers use your current filters and uploaded dataset.</div>
+        <div className="chat-context"><Sparkles size={14}/> Answers use detected fields and your current dataset filters.</div>
         <div className="chat-messages">
           {chatHistory.length===0&&<div className="chat-welcome"><div className="chat-welcome-icon"><Sparkles size={23}/></div><h3>What would you like to understand?</h3><p>Ask about performance, compare groups, find patterns, or request a chart. I'll explain the result and show the data behind it.</p><div className="prompt-chips">{["Which category drives the most sales?","Show monthly sales trend","Compare sales by city","Which products need attention?","Explain average order value"].map(q=><button key={q} onClick={()=>askPulse(q)}>{q}<ChevronRight size={13}/></button>)}</div></div>}
           {chatHistory.map((m:any)=><div className={"chat-message "+m.role} key={m.id}><div className="message-avatar">{m.role==="assistant"?<Bot size={15}/>:<span>TS</span>}</div><div className="message-body"><div className="message-role">{m.role==="assistant"?"PULSE":"YOU"} <span>{new Date(m.createdAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p>{m.content}</p>{m.chart&&<button className="inline-chart-btn" onClick={()=>{setChatOpen(false);document.querySelector(".ai-chart-panel")?.scrollIntoView({behavior:"smooth",block:"start"});}}> <TrendingUp size={14}/> Show chart on dashboard</button>}</div></div>)}
           {chatBusy&&<div className="chat-message assistant"><div className="message-avatar"><Bot size={15}/></div><div className="typing"><i/><i/><i/></div></div>}
           <div ref={chatEndRef}/>
         </div>
-        <div className="chat-composer"><textarea value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();askPulse();}}} placeholder="Ask anything about your business data..." rows={2}/><div className="composer-bottom"><span>Enter to send · Shift + Enter for a new line</span><button disabled={!chatInput.trim()||chatBusy} onClick={()=>askPulse()}><Send size={15}/></button></div></div>
+        <div className="chat-composer"><textarea value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();askPulse();}}} placeholder="Ask anything about your dataset..." rows={2}/><div className="composer-bottom"><span>Enter to send · Shift + Enter for a new line</span><button disabled={!chatInput.trim()||chatBusy} onClick={()=>askPulse()}><Send size={15}/></button></div></div>
         <div className="chat-footer"><History size={12}/> Conversations are saved in this browser for later reference.</div>
       </aside>
     </div>}
