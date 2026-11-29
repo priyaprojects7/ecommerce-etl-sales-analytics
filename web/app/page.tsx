@@ -251,11 +251,27 @@ export default function Home() {
       return [...groups.entries()].map(([name,v])=>({name,sales:Number(v.sales.toFixed(2)),units:v.units,orders:v.orders.size,customers:v.customers.size})).sort((a,b)=>b.sales-a.sales);
     };
     const numericSummary:Record<string,any>={};
+    const numericValues:Record<string,number[]>={};
     (datasetProfile.numericColumns||[]).forEach((key:string)=>{
       const values=filtered.map(r=>r.raw?.[key]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=="").map(v=>{const s=String(v).trim();const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,""));return n;}).filter(Number.isFinite);
+      numericValues[key]=values;
       const sorted=[...values].sort((a,b)=>a-b);
-      numericSummary[key]={count:values.length,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?sorted[Math.floor(values.length/2)]:null,sum:values.reduce((a,b)=>a+b,0)};
+      const q=(p:number)=>sorted.length?sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*p))]:null;
+      const mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;
+      const variance=mean===null?null:values.reduce((sum,v)=>sum+(v-mean)**2,0)/values.length;
+      const q1=q(.25),q3=q(.75),iqr=q1!==null&&q3!==null?q3-q1:0;
+      numericSummary[key]={count:values.length,missing:filtered.length-values.length,unique:new Set(values).size,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean,median:q(.5),q1,q3,standard_deviation:variance===null?null:Math.sqrt(variance),sum:values.reduce((a,b)=>a+b,0),iqr_outliers:iqr?values.filter(v=>v<q1!-1.5*iqr||v>q3!+1.5*iqr).length:0};
     });
+    const correlations:Record<string,any>={};
+    const numericKeys=Object.keys(numericValues).slice(0,12);
+    numericKeys.forEach((a,i)=>numericKeys.slice(i+1).forEach(b=>{
+      const pairs=filtered.map(r=>[Number(String(r.raw?.[a]??"").replace(/[$,%\\s,]/g,"")),Number(String(r.raw?.[b]??"").replace(/[$,%\\s,]/g,""))] as [number,number]).filter(pair=>Number.isFinite(pair[0])&&Number.isFinite(pair[1]));
+      if(pairs.length<3)return;
+      const mx=pairs.reduce((s,p)=>s+p[0],0)/pairs.length,my=pairs.reduce((s,p)=>s+p[1],0)/pairs.length;
+      const numerator=pairs.reduce((s,p)=>s+(p[0]-mx)*(p[1]-my),0);
+      const dx=Math.sqrt(pairs.reduce((s,p)=>s+(p[0]-mx)**2,0)),dy=Math.sqrt(pairs.reduce((s,p)=>s+(p[1]-my)**2,0));
+      correlations[a+" ↔ "+b]={pearson_r:dx&&dy?Number((numerator/(dx*dy)).toFixed(4)):null,pairs:pairs.length};
+    }));
     const dimensionSummary:Record<string,any[]>={};
     (datasetProfile.dimensionColumns||[]).filter((key:string)=>!/(employee.?id|student.?id|patient.?id|customer.?id|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(key)).slice(0,8).forEach((key:string)=>{
       const groups=new Map<string,{count:number,sum:number}>();
@@ -272,7 +288,7 @@ export default function Home() {
       total_sales:Number(filtered.reduce((a,r)=>a+r.sales,0).toFixed(2)),
       total_units:filtered.reduce((a,r)=>a+r.qty,0),
       total_cost:Number(filtered.reduce((a,r)=>a+r.cost,0).toFixed(2)),
-      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,
+      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,correlations,
       groups:{category:summarize("category"),product:summarize("product"),customer:datasetProfile.kind==="Retail / sales"?summarize("customer"):[],city:datasetProfile.kind==="Retail / sales"?summarize("city"):[],month:summarize("month")}
     };
   },[filtered,datasetProfile]);
