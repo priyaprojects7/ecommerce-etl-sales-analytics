@@ -49,7 +49,7 @@ Answer only from the supplied dataset context. numeric_summary contains exact co
 
 Return valid JSON only with this exact shape:
 {"answer":"plain-language response with specific calculated numbers and caveats","insight":"plain-English explanation grounded in the supplied summaries","chart":null}
-If the user requests a chart, chart must be {"title":"short chart title","description":"what the chart shows and any limitation","chartType":"bar|line|area|scatter|pie","groupBy":"category|product|customer|city|month","metric":"sales|orders|units|average_order_value"}. Follow the requested chart type exactly when supported. For general datasets, map sales to the detected primary measure only in the chart calculation layer; do not label that measure as revenue. Use line or area for trends over time, scatter for relationships between two numeric fields when both are available, and pie for composition with a small number of groups. If no chart is requested, chart=null. Do not include markdown fences.`;
+If the user requests a chart, chart must be {"title":"short chart title","description":"what the chart shows and any limitation","chartType":"bar|line|area|scatter|pie","groupByField":"exact detected dimension or date column","valueField":"exact detected numeric column or empty for record counts","aggregation":"sum|average|count|min|max","scatterXField":"exact numeric column for scatter","scatterYField":"exact numeric column for scatter"}. Use exact column names from dataset_profile. For bar and pie charts, choose a detected dimension; for line and area charts, use the detected date column; for scatter, choose two numeric columns. Choose the numeric field named in the question, otherwise the detected primary measure. Use average when the user asks for average/mean, count for record counts, min/max when explicitly requested, and sum by default. Do not invent columns. If no chart is requested, chart=null. Do not include markdown fences.`;
 
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
@@ -89,31 +89,37 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const wantsOnePerProduct = /\b(each|one per|one for each)\b/.test(q) && /\b(products?|product)\b/.test(q) && /\b(top|highest|best)\b/.test(q);
     const monthWindowMatch = q.match(/(?:last|past)\s+(\d+)\s+months?/);
     const dateWindowMonths = monthWindowMatch ? Math.max(1,Math.min(24,Number(monthWindowMatch[1]))) : null;
+    const fieldMentioned = (fields: string[]) => fields.find(field => q.includes(String(field).toLowerCase()));
+    const scatterRequested = requestedType === "scatter";
+    const scatterXField = scatterRequested ? (chartSource?.scatterXField || numericFields.find(field => q.includes(String(field).toLowerCase())) || numericFields[0]) : undefined;
+    const scatterYField = scatterRequested ? (chartSource?.scatterYField || numericFields.find(field => field !== scatterXField) || numericFields[1]) : undefined;
+    const requestedDate = profile.dateColumn && (q.includes("month") || q.includes("date") || q.includes("time") || requestedType === "line" || requestedType === "area");
+    const groupByField = requestedType === "line" || requestedType === "area" ? profile.dateColumn : (chartSource?.groupByField || fieldMentioned(dimensionFields) || dimensionFields[0]);
+    const valueField = chartSource?.valueField || fieldMentioned(numericFields) || (profile.metric && profile.metric !== "Record count" ? profile.metric : null);
+    const aggregation = chartSource?.aggregation || (/\baverage|mean\b/.test(q) ? "average" : /\b(count|number of records|how many)\b/.test(q) ? "count" : /\bminimum|min\b/.test(q) ? "min" : /\bmaximum|max\b/.test(q) ? "max" : "sum");
+    const chartValueLabel = aggregation === "count" ? "Record count" : (valueField || "Record count");
+    const unsupportedReason = scatterRequested && (!scatterXField || !scatterYField || scatterXField === scatterYField)
+      ? "A scatter plot needs two different numeric columns."
+      : (requestedType === "line" || requestedType === "area") && (!profile.dateColumn || !analysis.date_min || !analysis.date_max)
+      ? "A time-series chart needs a usable date or time column with valid values."
+      : (requestedType === "bar" || requestedType === "pie") && !groupByField
+      ? "A category comparison needs at least one usable dimension column."
+      : !scatterRequested && aggregation !== "count" && (!valueField || !numericFields.includes(valueField))
+      ? "A numeric measure could not be matched to the detected columns."
+      : null;
     let charts: any[] = [];
     let chart = null;
     if (chartRequested) {
-      const scatterRequested = requestedType === "scatter";
-      const groupBy = scatterRequested ? "product" : (chartSource?.groupBy || inferredGroup);
-      const metric = scatterRequested ? "units" : (chartSource?.metric || inferredMetric);
-      const metricLabel = metric === "orders" ? "Record count" : metric === "units" ? "Units" : metric === "average_order_value" ? "Average per record" : String(profile.metric || "Primary measure");
-      const retailScatter = profile.kind === "Retail / sales" && numericFields.length > 0;
-      const scatterXField = !retailScatter && scatterRequested ? numericFields[0] : undefined;
-      const scatterYField = !retailScatter && scatterRequested ? numericFields[1] : undefined;
-      const unsupportedReason = requestedType === "scatter" && !retailScatter && numericFields.length < 2
-        ? "A scatter plot needs at least two numeric columns."
-        : (requestedType === "line" || requestedType === "area") && (!profile.dateColumn || !analysis.date_min || !analysis.date_max)
-        ? "A time-series chart needs a usable date or time column with valid values."
-        : (requestedType === "bar" || requestedType === "pie") && !dimensionFields.length
-        ? "A category comparison needs at least one usable dimension column."
-        : null;
       if (!unsupportedReason) chart = {
-        title: String(chartSource?.title || (scatterRequested ? (retailScatter ? "Average selling price vs. units sold" : scatterXField + " vs. " + scatterYField) : groupBy === "month" ? "Monthly " + metricLabel.toLowerCase() + " trend" : metricLabel + " by " + (dimensionFields[0] || groupBy)).trim()).slice(0, 100),
-        description: String(chartSource?.description || (scatterRequested ? (retailScatter ? "Each point represents a product. Average selling price is calculated from product sales and units." : "Each point represents a record, plotted using two numeric columns detected in the uploaded dataset.") : groupBy === "month" ? "Monthly values are calculated from the detected date field and primary measure." : "Calculated from the current filtered dataset and detected dimensions.")).slice(0, 240),
-        chartType: requestedType, groupBy, metric, scatterXField, scatterYField, orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical"
+        title: String(chartSource?.title || (scatterRequested ? scatterXField + " vs. " + scatterYField : chartValueLabel + " by " + (groupByField || "record"))).slice(0, 100),
+        description: String(chartSource?.description || (scatterRequested ? "Each point represents a record from the current filtered dataset." : aggregation + " of " + chartValueLabel + " grouped by " + groupByField + ". Values are recalculated from the current filters.")).slice(0, 240),
+        chartType: requestedType, groupByField, valueField, aggregation, scatterXField, scatterYField,
+        orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical",
+        dateWindowMonths, dateAnchor: analysis.date_max ?? null
       };
       if (unsupportedReason) parsed.answer = "I can't create that chart reliably: " + unsupportedReason + " Available numeric fields: " + numericFields.join(", ") + ". Available dimensions: " + dimensionFields.join(", ") + ".";
     }
-    if (chartRequested && wantsOnePerProduct) {
+    if (chartRequested && wantsOnePerProduct && profile.kind === "Retail / sales") {
       const products = Array.isArray(analysis.groups?.product) ? analysis.groups.product.slice().sort((a:any,b:any)=>Number(b.sales)-Number(a.sales)).slice(0,5) : [];
       charts = products.map((product:any)=>({
         title: String(product.name + " · Monthly performance").slice(0,100),
