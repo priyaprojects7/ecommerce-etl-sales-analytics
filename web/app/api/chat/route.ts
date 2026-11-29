@@ -91,11 +91,11 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const dateWindowMonths = monthWindowMatch ? Math.max(1,Math.min(24,Number(monthWindowMatch[1]))) : null;
     const fieldMentioned = (fields: string[]) => fields.find(field => q.includes(String(field).toLowerCase()));
     const scatterRequested = requestedType === "scatter";
-    const scatterXField = scatterRequested ? (chartSource?.scatterXField || numericFields.find(field => q.includes(String(field).toLowerCase())) || numericFields[0]) : undefined;
-    const scatterYField = scatterRequested ? (chartSource?.scatterYField || numericFields.find(field => field !== scatterXField) || numericFields[1]) : undefined;
+    const scatterXField = scatterRequested ? (numericFields.includes(chartSource?.scatterXField) ? chartSource.scatterXField : numericFields.find(field => q.includes(String(field).toLowerCase())) || numericFields[0]) : undefined;
+    const scatterYField = scatterRequested ? (numericFields.includes(chartSource?.scatterYField) ? chartSource.scatterYField : numericFields.find(field => field !== scatterXField) || numericFields[1]) : undefined;
     const requestedDate = profile.dateColumn && (q.includes("month") || q.includes("date") || q.includes("time") || requestedType === "line" || requestedType === "area");
-    const groupByField = requestedType === "line" || requestedType === "area" ? profile.dateColumn : (chartSource?.groupByField || fieldMentioned(dimensionFields) || dimensionFields[0]);
-    const valueField = chartSource?.valueField || fieldMentioned(numericFields) || (profile.metric && profile.metric !== "Record count" ? profile.metric : null);
+    const groupByField = requestedType === "line" || requestedType === "area" ? profile.dateColumn : (dimensionFields.includes(chartSource?.groupByField) ? chartSource.groupByField : fieldMentioned(dimensionFields) || dimensionFields[0]);
+    const valueField = numericFields.includes(chartSource?.valueField) ? chartSource.valueField : fieldMentioned(numericFields) || (profile.metric && profile.metric !== "Record count" ? profile.metric : null);
     const aggregation = chartSource?.aggregation || (/\baverage|mean\b/.test(q) ? "average" : /\b(count|number of records|how many)\b/.test(q) ? "count" : /\bminimum|min\b/.test(q) ? "min" : /\bmaximum|max\b/.test(q) ? "max" : "sum");
     const chartValueLabel = aggregation === "count" ? "Record count" : (valueField || "Record count");
     const unsupportedReason = scatterRequested && (!scatterXField || !scatterYField || scatterXField === scatterYField)
