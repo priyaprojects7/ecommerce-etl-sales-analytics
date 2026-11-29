@@ -286,8 +286,9 @@ export default function Home() {
   }
 
   function exportRows() {
-    const csv=["Order,Date,Customer,City,Category,Product,Units,Sales,Status",...filtered.map(r=>[r.id,r.date.toISOString().slice(0,10),r.customer,r.city,r.category,r.product,r.qty,r.sales,r.status].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(","))].join("\n");
-    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));const a=document.createElement("a");a.href=url;a.download="pulse_filtered_analysis.csv";a.click();URL.revokeObjectURL(url);
+    const headers=datasetProfile.headers?.length?datasetProfile.headers:["id","date","category","metric"];
+    const csv=[headers.map((v:string)=>'"'+String(v).replace(/"/g,'""')+'"').join(","),...filtered.map(r=>headers.map((h:string)=>'"'+String(r.raw?.[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="pulse_filtered_dataset.csv";a.click();URL.revokeObjectURL(url);
   }
 
   return <main className="shell">
