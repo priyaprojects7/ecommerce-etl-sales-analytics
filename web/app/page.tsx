@@ -298,6 +298,13 @@ export default function Home() {
 
   async function askPulse(question?:string) {
     const q=(question??chatInput).trim(); if(!q||chatBusy) return;
+    const previousUser=[...chatHistory].reverse().find(m=>m.role==="user");
+    const previousAssistant=[...chatHistory].reverse().find(m=>m.role==="assistant");
+    if(previousUser?.content===q&&(previousAssistant?.chart||previousAssistant?.charts?.length)){
+      setChatInput("");
+      setChatHistory(prev=>[...prev,{id:Date.now(),role:"assistant",content:"This exact chart request was already added to your dashboard. Change the question or filters if you want a different result.",createdAt:new Date().toISOString()}]);
+      return;
+    }
     const userMsg={id:Date.now(),role:"user",content:q,createdAt:new Date().toISOString()};
     setChatHistory(prev=>[...prev,userMsg]);setChatInput("");setChatBusy(true);
     try {
