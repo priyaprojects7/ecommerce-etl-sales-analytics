@@ -161,7 +161,7 @@ export default function Home() {
     if(range==="12 months") cutoff.setMonth(cutoff.getMonth()-12);
     return rows.filter(r=>(range==="All time" || r.date>=cutoff) && (category==="All categories" || r.category===category) &&
       (statusFilter==="All statuses" || r.status===statusFilter) &&
-      (!search || [r.id,r.customer,r.product,r.city].join(" ").toLowerCase().includes(search.toLowerCase())));
+      (!search || [r.id,r.customer,r.product,r.city,...Object.values(r.raw||{})].join(" ").toLowerCase().includes(search.toLowerCase())));
   },[rows,range,category,statusFilter,search,maxDate]);
   const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
   const totalOrders = new Set(filtered.map(r=>r.id)).size;
@@ -252,7 +252,7 @@ export default function Home() {
     };
     const numericSummary:Record<string,any>={};
     (datasetProfile.numericColumns||[]).forEach((key:string)=>{
-      const values=filtered.map(r=>Number(r.raw?.[key])).filter(Number.isFinite);
+      const values=filtered.map(r=>r.raw?.[key]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=="").map(v=>{const s=String(v).trim();const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,""));return n;}).filter(Number.isFinite);
       const sorted=[...values].sort((a,b)=>a-b);
       numericSummary[key]={count:values.length,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?sorted[Math.floor(values.length/2)]:null,sum:values.reduce((a,b)=>a+b,0)};
     });
