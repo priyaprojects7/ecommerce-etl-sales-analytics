@@ -2,9 +2,9 @@ name: Python CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, product-redesign]
   pull_request:
-    branches: [main]
+    branches: [main, product-redesign]
 
 jobs:
   test:
@@ -22,3 +22,24 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run analytics tests
+        run: npm test
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Build Next.js app
+        run: npm run build
