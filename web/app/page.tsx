@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { buildGeneratedChartData } from "../lib/analytics";
+import { profileDataset } from "../lib/profile";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays,
   ChevronDown, ChevronRight, CircleHelp, Command, Download, FileSpreadsheet, Filter,
@@ -191,23 +192,11 @@ export default function Home() {
         const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
       } else throw new Error("Use CSV, Excel or JSON for now.");
       if(!raw.length||!raw[0]||typeof raw[0]!=="object") throw new Error("This file has no readable records. Check that it contains tabular rows with column headers.");
-      const headers=Object.keys(raw[0]||{});
-      const numericColumns=headers.filter(k=>raw.slice(0,200).filter(row=>row[k]!==""&&row[k]!==null&&row[k]!==undefined).length>0&&raw.slice(0,200).filter(row=>{const v=row[k];return v!==""&&v!==null&&v!==undefined&&Number.isFinite(typeof v==="number"?v:Number(String(v).replace(/[$,%\\s,]/g,"")));}).length>=Math.max(2,Math.floor(Math.min(raw.length,200)*.25)));
-      const dateColumn=headers.find(k=>/date|time|timestamp|week|month|period/i.test(k))||null;
-      const categoricalColumns=headers.filter(k=>!numericColumns.includes(k)&&k!==dateColumn);
-      const measureCandidates=numericColumns.filter(k=>!/(^|_)(id|code|zip|postal|year|month|day|flag|index|number|store|employee|student|patient)(_|$)/i.test(k));
-      const primaryMeasure=measureCandidates.find(k=>/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i.test(k))||measureCandidates[0]||null;
+      const profile=profileDataset(raw,file.name);
+      const {headers,numericColumns,dateColumn,categoricalColumns,dimensionColumns,metric:primaryMeasure,kind}=profile;
       const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure)).filter(Boolean) as Order[];
       if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
-      const name=(file.name+" "+headers.join(" ")).toLowerCase();
-      const kind=/employee|staff|attendance|salary|department|performance/.test(name)?"Workforce / HR":/student|grade|school|course|exam|education/.test(name)?"Education":/patient|diagnosis|hospital|health|medical/.test(name)?"Healthcare":/stock|portfolio|investment|transaction|expense|budget/.test(name)?"Finance":/sales|revenue|order|retail|store|product/.test(name)?"Retail / sales":"General dataset";
-      const identifierColumns=headers.filter(k=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code|flag)(_|$)/i.test(k));
-      const dimensionColumns=[...new Set([...categoricalColumns,...identifierColumns])];
-      const duplicateCount=raw.length-new Set(raw.map(row=>JSON.stringify(row))).size;
-      const missingCells=raw.reduce((sum,row)=>sum+headers.filter(h=>row[h]===null||row[h]===undefined||String(row[h]).trim()==="").length,0);
-      const totalCells=raw.length*headers.length;
-      const statusColumn=headers.find(k=>/(status|outcome|result|state|active|approved)/i.test(k))||null;
-      const profile={kind,metric:primaryMeasure||"Record count",numericColumns,categoricalColumns,dimensionColumns,dateColumn,statusColumn,rowCount:normalized.length,fieldCount:headers.length,headers,quality:{duplicateRows:duplicateCount,missingCells,missingPercent:totalCells?Number((missingCells/totalCells*100).toFixed(1)):0}};
+      profile.rowCount=normalized.length;
       setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
