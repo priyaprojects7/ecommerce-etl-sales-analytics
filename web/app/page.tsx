@@ -106,8 +106,10 @@ function normalizeRow(raw: RowData, i: number): Order | null {
   const qty=Math.max(0,parseNumber(quantityRaw)??1);
   const id=String(find("order_id","employee_id","student_id","patient_id","store","customer_id","invoice_id","transaction_id","id")??"ROW-"+(i+1));
   const categoricalKeys=entries.filter(([k])=>k!==dateKey&&k!==measure&&!numericKeys.some(n=>n.key===k)).map(([k])=>k);
-  const categoryKey=categoricalKeys.find(k=>/(department|category|team|region|segment|class|group|type)/i.test(k))||categoricalKeys[0];
-  const productKey=categoricalKeys.find(k=>k!==categoryKey&&/(product|role|job|subject|course|item|title|position)/i.test(k))||categoricalKeys.find(k=>k!==categoryKey);
+  const identifierKeys=entries.filter(([k])=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code)(_|$)/i.test(k)).map(([k])=>k);
+  const dimensionKeys=[...new Set([...categoricalKeys,...identifierKeys])];
+  const categoryKey=dimensionKeys.find(k=>/(department|category|team|region|segment|class|group|type|store)/i.test(k))||dimensionKeys[0];
+  const productKey=dimensionKeys.find(k=>k!==categoryKey&&/(product|role|job|subject|course|item|title|position|holiday|shift)/i.test(k))||dimensionKeys.find(k=>k!==categoryKey);
   const customerKey=categoricalKeys.find(k=>/(employee|student|patient|customer|person|name)/i.test(k));
   const locationKey=categoricalKeys.find(k=>/(city|location|store|region|country|site|branch)/i.test(k));
   const statusKey=Object.keys(raw).find(k=>/(status|outcome|result|state|active|approved)/i.test(k));
@@ -212,7 +214,9 @@ export default function Home() {
       const primaryMeasure=numericColumns.find(k=>/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i.test(k))||numericColumns[0]||null;
       const name=(file.name+" "+headers.join(" ")).toLowerCase();
       const kind=/employee|staff|attendance|salary|department|performance/.test(name)?"Workforce / HR":/student|grade|school|course|exam|education/.test(name)?"Education":/patient|diagnosis|hospital|health|medical/.test(name)?"Healthcare":/stock|portfolio|investment|transaction|expense|budget/.test(name)?"Finance":/sales|revenue|order|retail|store|product/.test(name)?"Retail / sales":"General dataset";
-      const profile={kind,metric:primaryMeasure||"Record count",numericColumns,categoricalColumns,dateColumn,rowCount:normalized.length,fieldCount:headers.length,headers};
+      const identifierColumns=headers.filter(k=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code|flag)(_|$)/i.test(k));
+      const dimensionColumns=[...new Set([...categoricalColumns,...identifierColumns])];
+      const profile={kind,metric:primaryMeasure||"Record count",numericColumns,categoricalColumns,dimensionColumns,dateColumn,rowCount:normalized.length,fieldCount:headers.length,headers};
       setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
@@ -226,26 +230,39 @@ export default function Home() {
     const summarize = (key:"category"|"product"|"customer"|"city"|"month") => {
       const groups = new Map<string,{sales:number;units:number;orders:Set<string>;customers:Set<string>}>();
       filtered.forEach(r=>{
-        const name = key==="month" ? r.date.toLocaleString("en-US",{month:"short",year:"numeric"}) : String(r[key] || "Unspecified");
+        const name = key==="month" ? (r.date.getTime()>0?r.date.toLocaleString("en-US",{month:"short",year:"numeric"}):"Undated") : String(r[key] || "Unspecified");
         const value = groups.get(name) || {sales:0,units:0,orders:new Set<string>(),customers:new Set<string>()};
         value.sales += r.sales; value.units += r.qty; value.orders.add(r.id); value.customers.add(r.customer);
         groups.set(name,value);
       });
       return [...groups.entries()].map(([name,v])=>({name,sales:Number(v.sales.toFixed(2)),units:v.units,orders:v.orders.size,customers:v.customers.size})).sort((a,b)=>b.sales-a.sales);
     };
+    const numericSummary:Record<string,any>={};
+    (datasetProfile.numericColumns||[]).forEach((key:string)=>{
+      const values=filtered.map(r=>Number(r.raw?.[key])).filter(Number.isFinite);
+      const sorted=[...values].sort((a,b)=>a-b);
+      numericSummary[key]={count:values.length,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?sorted[Math.floor(values.length/2)]:null,sum:values.reduce((a,b)=>a+b,0)};
+    });
+    const dimensionSummary:Record<string,any[]>={};
+    (datasetProfile.dimensionColumns||[]).slice(0,8).forEach((key:string)=>{
+      const groups=new Map<string,{count:number,sum:number}>();
+      filtered.forEach(r=>{const label=String(r.raw?.[key]??"Missing");const v=groups.get(label)||{count:0,sum:0};v.count++;v.sum+=Number(r.raw?.[datasetProfile.metric]??0)||0;groups.set(label,v);});
+      dimensionSummary[key]=[...groups.entries()].map(([name,v])=>({name,records:v.count,metric_sum:Number(v.sum.toFixed(2))})).sort((a,b)=>b.metric_sum-a.metric_sum).slice(0,30);
+    });
     return {
       records:filtered.length,
-      date_min:filtered.length?Math.min(...filtered.map(r=>r.date.getTime())):null,
-      date_max:filtered.length?Math.max(...filtered.map(r=>r.date.getTime())):null,
+      date_min:filtered.some(r=>r.date.getTime()>0)?Math.min(...filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.getTime())):null,
+      date_max:filtered.some(r=>r.date.getTime()>0)?Math.max(...filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.getTime())):null,
       distinct_orders:new Set(filtered.map(r=>r.id)).size,
       distinct_customers:new Set(filtered.map(r=>r.customer)).size,
       distinct_products:new Set(filtered.map(r=>r.product)).size,
       total_sales:Number(filtered.reduce((a,r)=>a+r.sales,0).toFixed(2)),
       total_units:filtered.reduce((a,r)=>a+r.qty,0),
       total_cost:Number(filtered.reduce((a,r)=>a+r.cost,0).toFixed(2)),
+      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,
       groups:{category:summarize("category"),product:summarize("product"),customer:summarize("customer"),city:summarize("city"),month:summarize("month")}
     };
-  },[filtered]);
+  },[filtered,datasetProfile]);
 
   async function askPulse(question?:string) {
     const q=(question??chatInput).trim(); if(!q||chatBusy) return;
@@ -253,7 +270,7 @@ export default function Home() {
     setChatHistory(prev=>[...prev,userMsg]);setChatInput("");setChatBusy(true);
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-        question:q,rows:filtered.slice(0,100).map(r=>({order_id:r.id,order_date:r.date.toISOString().slice(0,10),customer:r.customer,city:r.city,category:r.category,product:r.product,quantity:r.qty,sales:r.sales,cost:r.cost,status:r.status})),
+        question:q,rows:filtered.slice(0,100).map(r=>r.raw||({id:r.id,date:r.date.getTime()>0?r.date.toISOString().slice(0,10):null,category:r.category,metric:r.sales})),profile:datasetProfile,
         analysis:chatAnalysis,dataset,history:chatHistory.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
