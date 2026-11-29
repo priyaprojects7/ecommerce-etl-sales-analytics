@@ -76,6 +76,9 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     if (!raw) return NextResponse.json({ error: "PULSE did not receive an answer. Try asking in a different way." }, { status: 502 });
     const parsed = JSON.parse(raw);
     const q = question.toLowerCase();
+    const profile = analysis.dataset_profile || body.profile || {};
+    const numericFields: string[] = Array.isArray(profile.numericColumns) ? profile.numericColumns : [];
+    const dimensionFields: string[] = Array.isArray(profile.dimensionColumns) ? profile.dimensionColumns : [];
     const requestedChartType = /\bscatter\b/.test(q) ? "scatter" : /\barea\b/.test(q) ? "area" : /\bline\b/.test(q) ? "line" : /\bpie\b|\bdonut\b/.test(q) ? "pie" : /\bbar\b/.test(q) ? "bar" : null;
     const chartRequested = Boolean(requestedChartType || /\b(chart|graph|plot|visuali[sz]e)\b/.test(q));
     const inferredGroup = /\b(month|monthly|over time|trend|time series|last \d+ months?|past \d+ months?)\b/.test(q) ? "month" : /\b(city|cities|location|geograph)\b/.test(q) ? "city" : /\bcustomer\b/.test(q) ? "customer" : /\bproduct\b/.test(q) ? "product" : "category";
@@ -91,12 +94,23 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
       const scatterRequested = requestedType === "scatter";
       const groupBy = scatterRequested ? "product" : (chartSource?.groupBy || inferredGroup);
       const metric = scatterRequested ? "units" : (chartSource?.metric || inferredMetric);
-      const metricLabel = metric === "orders" ? "Order volume" : metric === "units" ? "Units sold" : metric === "average_order_value" ? "Average order value" : "Revenue";
-      chart = {
-        title: String(chartSource?.title || (scatterRequested ? "Average selling price vs. units sold" : groupBy === "month" ? (metric === "orders" ? "Monthly order volume" : "Monthly sales trend") : metricLabel + " by " + groupBy).trim()).slice(0, 100),
-        description: String(chartSource?.description || (scatterRequested ? "Each point represents a product. Average selling price is calculated as product revenue divided by units sold." : groupBy === "month" ? "Monthly values are calculated from the date and order fields and displayed in chronological order." : "Calculated from the current filtered dataset.")).slice(0, 240),
-        chartType: requestedType, groupBy, metric, orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical"
+      const metricLabel = metric === "orders" ? "Record count" : metric === "units" ? "Units" : metric === "average_order_value" ? "Average per record" : String(profile.metric || "Primary measure");
+      const retailScatter = profile.kind === "Retail / sales" && numericFields.length > 0;
+      const scatterXField = !retailScatter && scatterRequested ? numericFields[0] : undefined;
+      const scatterYField = !retailScatter && scatterRequested ? numericFields[1] : undefined;
+      const unsupportedReason = requestedType === "scatter" && !retailScatter && numericFields.length < 2
+        ? "A scatter plot needs at least two numeric columns."
+        : (requestedType === "line" || requestedType === "area") && (!profile.dateColumn || !analysis.date_min || !analysis.date_max)
+        ? "A time-series chart needs a usable date or time column with valid values."
+        : (requestedType === "bar" || requestedType === "pie") && !dimensionFields.length
+        ? "A category comparison needs at least one usable dimension column."
+        : null;
+      if (!unsupportedReason) chart = {
+        title: String(chartSource?.title || (scatterRequested ? (retailScatter ? "Average selling price vs. units sold" : scatterXField + " vs. " + scatterYField) : groupBy === "month" ? "Monthly " + metricLabel.toLowerCase() + " trend" : metricLabel + " by " + (dimensionFields[0] || groupBy)).trim()).slice(0, 100),
+        description: String(chartSource?.description || (scatterRequested ? (retailScatter ? "Each point represents a product. Average selling price is calculated from product sales and units." : "Each point represents a record, plotted using two numeric columns detected in the uploaded dataset.") : groupBy === "month" ? "Monthly values are calculated from the detected date field and primary measure." : "Calculated from the current filtered dataset and detected dimensions.")).slice(0, 240),
+        chartType: requestedType, groupBy, metric, scatterXField, scatterYField, orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical"
       };
+      if (unsupportedReason) parsed.answer = "I can't create that chart reliably: " + unsupportedReason + " Available numeric fields: " + numericFields.join(", ") + ". Available dimensions: " + dimensionFields.join(", ") + ".";
     }
     if (chartRequested && wantsOnePerProduct) {
       const products = Array.isArray(analysis.groups?.product) ? analysis.groups.product.slice().sort((a:any,b:any)=>Number(b.sales)-Number(a.sales)).slice(0,5) : [];
