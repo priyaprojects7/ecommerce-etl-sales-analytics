@@ -35,7 +35,7 @@ function buildGeneratedChartData(chart, rows) {
     let groupLabel = "All records";
     let sortKey = 0;
     if (groupField === "date" || groupField === chart.dateField || chart.groupBy === "month") {
-      const date = groupField === "date" ? parseDateValue(row.date) : parseDateValue(row.raw?.[groupField]) || parseDateValue(row.date);
+      const date = parseDateValue(row.date) || parseDateValue(row.raw?.[groupField]);
       if (!date) return;
       sortKey = new Date(date.getFullYear(), date.getMonth(), 1).getTime();
       groupLabel = date.toLocaleString("en-US", { month: "short", year: "numeric" });
