@@ -248,7 +248,7 @@ export default function Home() {
       numericSummary[key]={count:values.length,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?sorted[Math.floor(values.length/2)]:null,sum:values.reduce((a,b)=>a+b,0)};
     });
     const dimensionSummary:Record<string,any[]>={};
-    (datasetProfile.dimensionColumns||[]).slice(0,8).forEach((key:string)=>{
+    (datasetProfile.dimensionColumns||[]).filter((key:string)=>!/(employee.?id|student.?id|patient.?id|customer.?id|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(key)).slice(0,8).forEach((key:string)=>{
       const groups=new Map<string,{count:number,sum:number}>();
       filtered.forEach(r=>{const label=String(r.raw?.[key]??"Missing");const v=groups.get(label)||{count:0,sum:0};v.count++;v.sum+=Number(r.raw?.[datasetProfile.metric]??0)||0;groups.set(label,v);});
       dimensionSummary[key]=[...groups.entries()].map(([name,v])=>({name,records:v.count,metric_sum:Number(v.sum.toFixed(2))})).sort((a,b)=>b.metric_sum-a.metric_sum).slice(0,30);
@@ -274,7 +274,7 @@ export default function Home() {
     setChatHistory(prev=>[...prev,userMsg]);setChatInput("");setChatBusy(true);
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-        question:q,rows:filtered.slice(0,100).map(r=>r.raw||({id:r.id,date:r.date.getTime()>0?r.date.toISOString().slice(0,10):null,category:r.category,metric:r.sales})),profile:datasetProfile,
+        question:q,rows:[],profile:datasetProfile,
         analysis:chatAnalysis,dataset,history:chatHistory.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
