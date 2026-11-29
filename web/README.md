@@ -60,7 +60,7 @@ AI-generated charts use the exact detected source columns rather than a fixed re
 Run the web checks from this directory:
 
 ```bash
-npm ci
+npm install
 npm test
 npx tsc --noEmit
 npm run build
