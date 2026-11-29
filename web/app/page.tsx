@@ -15,7 +15,7 @@ import {
 } from "recharts";
 
 type RowData = Record<string, any>;
-type Order = { id: string; date: Date; customer: string; city: string; category: string; product: string; qty: number; sales: number; cost: number; status: string };
+type Order = { id: string; date: Date; customer: string; city: string; category: string; product: string; qty: number; sales: number; cost: number; status: string; raw?: RowData; measureName?: string };
 
 const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n || 0);
 const shortMoney = (n: number) => n >= 1e6 ? "$" + (n/1e6).toFixed(2) + "m" : n >= 1000 ? "$" + (n/1000).toFixed(1) + "k" : money(n);
@@ -75,58 +75,58 @@ const nav = [
 ];
 
 function normalizeRow(raw: RowData, i: number): Order | null {
-  const normalizedKeys = Object.keys(raw).reduce((acc,k)=>{acc[k.toLowerCase().replace(/[^a-z0-9]/g,"")]=k;return acc;},{} as Record<string,string>);
-  const find = (...keys: string[]) => {
-    for (const candidate of keys) {
-      const actual=normalizedKeys[candidate.toLowerCase().replace(/[^a-z0-9]/g,"")];
-      if(actual!==undefined && raw[actual]!=="" && raw[actual]!==null && raw[actual]!==undefined) return raw[actual];
-    }
-    return undefined;
+  const entries=Object.entries(raw).filter(([k,v])=>k.trim()!==""&&v!==null&&v!==undefined&&String(v).trim()!=="");
+  if(!entries.length) return null;
+  const keyMap=Object.keys(raw).reduce((acc,k)=>{acc[k.toLowerCase().replace(/[^a-z0-9]/g,"")]=k;return acc;},{} as Record<string,string>);
+  const find=(...keys:string[])=>{for(const candidate of keys){const actual=keyMap[candidate.toLowerCase().replace(/[^a-z0-9]/g,"")];if(actual!==undefined&&raw[actual]!==""&&raw[actual]!==null&&raw[actual]!==undefined)return raw[actual];}return undefined;};
+  const parseNumber=(value:any):number|null=>{
+    if(typeof value==="number") return Number.isFinite(value)?value:null;
+    const text=String(value??"").trim();if(!text)return null;
+    const accounting=text.startsWith("(")&&text.endsWith(")")?"-"+text.slice(1,-1):text;
+    const cleaned=accounting.replace(/[$,%\s]/g,"").replace(/,/g,"");
+    if(!/^-?\d+(\.\d+)?$/.test(cleaned))return null;
+    const n=Number(cleaned);return Number.isFinite(n)?n:null;
   };
-  const num = (v: any) => {
-    const s=String(v??"").trim();
-    if(!s) return 0;
-    const accounting=s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s;
-    const n=Number(accounting.replace(/[$,%]/g,""));
-    return Number.isFinite(n)?n:0;
-  };
-  const dateRaw = find("order_date","orderdate","date","sample_order_date","invoice_date","invoice date","transaction_date","transaction date","created_at","created_date","purchase_date","date_created");
-  let parsedDate: Date | null = null;
-  if (typeof dateRaw === "number" && dateRaw > 20000 && dateRaw < 80000) {
-    const parts=XLSX.SSF.parse_date_code(dateRaw);
-    if(parts) parsedDate=new Date(parts.y,parts.m-1,parts.d,parts.H,parts.M,parts.S);
-  } else if (dateRaw) {
-    const candidate=new Date(dateRaw);
-    if(!isNaN(candidate.getTime())) parsedDate=candidate;
-  }
-  const date = parsedDate || new Date(0);
-  const qty = Math.max(0,num(find("quantity","qty","units_sold","units","item_quantity")) || 1);
-  const totalRaw = find("total_amount","sales","total","total_sales","line_total","revenue","total_revenue","order_total","net_sales","amount","subtotal","extended_price");
-  const unitPriceRaw = find("unit_price","selling_price","sale_price","item_price","price");
-  const sales = totalRaw!==undefined ? num(totalRaw) : unitPriceRaw!==undefined ? num(unitPriceRaw)*qty : 0;
-  if (totalRaw===undefined && unitPriceRaw===undefined) return null;
-  const costTotal=find("total_cost","total_cogs","cost_of_goods_sold","cogs");
-  const unitCost=find("unit_cost","product_cost","cost_per_unit");
-  const cost=costTotal!==undefined?num(costTotal):unitCost!==undefined?num(unitCost)*qty:0;
-  const orderId=find("order_id","orderid","invoice_id","invoice id","transaction_id","transaction id","id");
-  const customerId=find("customer_id","customerid","customer_name","customer","customer type","buyer_name","buyer");
-  const city=find("city","customer_city","customer_location","shipping_city","shipping_location","shipping_address_city","billing_city","billing_location","delivery_city","delivery_location","destination_city","town","location","branch");
-  const status=find("status","order_status","orderstatus","fulfillment_status","delivery_status","transaction_status","shipping_status","payment_status");
+  const dateKey=Object.keys(raw).find(k=>/(^|_)(date|time|timestamp|datetime|week|month|period)(_|$)/i.test(k)||/date|timestamp/i.test(k));
+  const dateRaw=dateKey?raw[dateKey]:find("order_date","date","timestamp","created_at","week");
+  let parsedDate:Date|null=null;
+  if(typeof dateRaw==="number"&&dateRaw>20000&&dateRaw<80000){const parts=XLSX.SSF.parse_date_code(dateRaw);if(parts)parsedDate=new Date(parts.y,parts.m-1,parts.d,parts.H,parts.M,parts.S);}
+  else if(dateRaw!==undefined){const d=new Date(dateRaw);if(!Number.isNaN(d.getTime()))parsedDate=d;}
+  const numericKeys=entries.filter(([k])=>k!==dateKey).map(([k])=>({key:k,values:entries.slice(0,Math.min(entries.length,200)).map(([,v])=>parseNumber(v)).filter((v):v is number=>v!==null),score:0}));
+  const measureWords=/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i;
+  const excludedWords=/(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i;
+  const candidates=numericKeys.filter(x=>x.values.length>=Math.max(1,Math.floor(entries.length*.25))&&!excludedWords.test(x.key));
+  const chosen=candidates.sort((a,b)=>{
+    const score=(x:typeof a)=> (measureWords.test(x.key)?100:0)+(x.key.toLowerCase().includes("weekly_sales")?50:0)+(x.values.length/Math.max(entries.length,1))*10;
+    return score(b)-score(a);
+  })[0];
+  const measure=chosen?.key;
+  const measureValue=measure?parseNumber(raw[measure])??0:0;
+  const quantityRaw=find("quantity","qty","units_sold","units","item_quantity");
+  const qty=Math.max(0,parseNumber(quantityRaw)??1);
+  const id=String(find("order_id","employee_id","student_id","patient_id","store","customer_id","invoice_id","transaction_id","id")??"ROW-"+(i+1));
+  const categoricalKeys=entries.filter(([k])=>k!==dateKey&&k!==measure&&!numericKeys.some(n=>n.key===k)).map(([k])=>k);
+  const categoryKey=categoricalKeys.find(k=>/(department|category|team|region|segment|class|group|type)/i.test(k))||categoricalKeys[0];
+  const productKey=categoricalKeys.find(k=>k!==categoryKey&&/(product|role|job|subject|course|item|title|position)/i.test(k))||categoricalKeys.find(k=>k!==categoryKey);
+  const customerKey=categoricalKeys.find(k=>/(employee|student|patient|customer|person|name)/i.test(k));
+  const locationKey=categoricalKeys.find(k=>/(city|location|store|region|country|site|branch)/i.test(k));
+  const statusKey=Object.keys(raw).find(k=>/(status|outcome|result|state|active|approved)/i.test(k));
+  const category=categoryKey?String(raw[categoryKey]):"All records";
+  const product=productKey?String(raw[productKey]):"All records";
   return {
-    id:String(orderId ?? "UPLOAD-"+(i+1)),
-    date,
-    customer:String(customerId ?? "Unspecified"),
-    city:String(city ?? "Unspecified"),
-    category:String(find("category","product_line","product category","product_category","department") ?? "Uncategorized"),
-    product:String(find("product","product_name","item_name","title","description","sku_name") ?? "Unspecified product"),
-    qty, sales, cost,
-    status:String(status ?? "Recorded")
-  };
+    id,date:parsedDate||new Date(0),
+    customer:customerKey?String(raw[customerKey]):"Unspecified",
+    city:locationKey?String(raw[locationKey]):"Unspecified",
+    category,product,qty,sales:measureValue,cost:0,
+    status:statusKey?String(raw[statusKey]):"Recorded",
+    raw,measureName:measure||"No numeric measure detected"
+  } as Order;
 }
 
 export default function Home() {
   const [rows,setRows] = useState<Order[]>(demo);
   const [dataset,setDataset] = useState("Demo commerce dataset");
+  const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dateColumn:"date",rowCount:demo.length});
   const [active,setActive] = useState("Overview");
   const [range,setRange] = useState("All time");
   const [category,setCategory] = useState("All categories");
@@ -204,13 +204,20 @@ export default function Home() {
         const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.orders||[]);
       } else throw new Error("Use CSV, Excel or JSON for now.");
       const normalized=raw.map(normalizeRow).filter(Boolean) as Order[];
-      if(!normalized.length) throw new Error("I couldn't find a sales or total amount column. Try a file with columns such as Sales, Total, Revenue or total_amount.");
+      if(!normalized.length) throw new Error("This file has no readable data rows. Check that the first row contains column headers and try again.");
+      const headers=Object.keys(raw[0]||{});
+      const numericColumns=headers.filter(k=>raw.slice(0,200).filter(row=>row[k]!==""&&row[k]!==null&&row[k]!==undefined).length>0&&raw.slice(0,200).filter(row=>{const v=row[k];return v!==""&&v!==null&&v!==undefined&&Number.isFinite(typeof v==="number"?v:Number(String(v).replace(/[$,%\\s,]/g,"")));}).length>=Math.max(2,Math.floor(Math.min(raw.length,200)*.25)));
+      const dateColumn=headers.find(k=>/date|time|timestamp|week|month|period/i.test(k))||null;
+      const categoricalColumns=headers.filter(k=>!numericColumns.includes(k)&&k!==dateColumn);
+      const primaryMeasure=numericColumns.find(k=>/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i.test(k))||numericColumns[0]||null;
+      const name=(file.name+" "+headers.join(" ")).toLowerCase();
+      const kind=/employee|staff|attendance|salary|department|performance/.test(name)?"Workforce / HR":/student|grade|school|course|exam|education/.test(name)?"Education":/patient|diagnosis|hospital|health|medical/.test(name)?"Healthcare":/stock|portfolio|investment|transaction|expense|budget/.test(name)?"Finance":/sales|revenue|order|retail|store|product/.test(name)?"Retail / sales":"General dataset";
+      const profile={kind,metric:primaryMeasure||"Record count",numericColumns,categoricalColumns,dateColumn,rowCount:normalized.length,fieldCount:headers.length,headers};
+      setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
-      const missingDates=normalized.filter(r=>r.date.getTime()===0).length;
-      const missingCities=normalized.filter(r=>r.city==="Unspecified").length;
-      const missingStatuses=normalized.every(r=>r.status==="Recorded");
-      const warnings=[missingDates?missingDates+" rows have no recognized date":"",missingCities===normalized.length?"no city/location column was recognized":"",missingStatuses?"no order-status column was recognized":""].filter(Boolean);
-      setNotice("Loaded "+normalized.length.toLocaleString()+" records."+ (warnings.length?" Data checks: "+warnings.join("; ")+".":" Required fields were recognized."));
+      const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
+      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":""].filter(Boolean);
+      setNotice("Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
     } catch(e:any) {setNotice(e.message||"Could not read this file.");}
   }
 
