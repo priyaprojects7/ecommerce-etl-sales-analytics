@@ -113,7 +113,7 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
       if (!unsupportedReason) chart = {
         title: String(chartSource?.title || (scatterRequested ? scatterXField + " vs. " + scatterYField : chartValueLabel + " by " + (groupByField || "record"))).slice(0, 100),
         description: String(chartSource?.description || (scatterRequested ? "Each point represents a record from the current filtered dataset." : aggregation + " of " + chartValueLabel + " grouped by " + groupByField + ". Values are recalculated from the current filters.")).slice(0, 240),
-        chartType: requestedType, groupByField, valueField, aggregation, scatterXField, scatterYField,
+        chartType: requestedType, groupByField, dateField: profile.dateColumn || null, valueField, aggregation, scatterXField, scatterYField,
         orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical",
         dateWindowMonths, dateAnchor: analysis.date_max ?? null
       };
