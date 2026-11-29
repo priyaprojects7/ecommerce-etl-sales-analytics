@@ -74,7 +74,7 @@ const nav = [
   { label: "Reports", icon: FileSpreadsheet },
 ];
 
-function normalizeRow(raw: RowData, i: number): Order | null {
+function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null): Order | null {
   const entries=Object.entries(raw).filter(([k,v])=>k.trim()!==""&&v!==null&&v!==undefined&&String(v).trim()!=="");
   if(!entries.length) return null;
   const keyMap=Object.keys(raw).reduce((acc,k)=>{acc[k.toLowerCase().replace(/[^a-z0-9]/g,"")]=k;return acc;},{} as Record<string,string>);
@@ -92,7 +92,7 @@ function normalizeRow(raw: RowData, i: number): Order | null {
   let parsedDate:Date|null=null;
   if(typeof dateRaw==="number"&&dateRaw>20000&&dateRaw<80000){const parts=XLSX.SSF.parse_date_code(dateRaw);if(parts)parsedDate=new Date(parts.y,parts.m-1,parts.d,parts.H,parts.M,parts.S);}
   else if(dateRaw!==undefined){const d=new Date(dateRaw);if(!Number.isNaN(d.getTime()))parsedDate=d;}
-  const numericKeys=entries.filter(([k])=>k!==dateKey).map(([k])=>({key:k,values:entries.slice(0,Math.min(entries.length,200)).map(([,v])=>parseNumber(v)).filter((v):v is number=>v!==null),score:0}));
+  const numericKeys=entries.filter(([k])=>k!==dateKey).map(([k,v])=>({key:k,values:parseNumber(v)===null?[]:[parseNumber(v)!],score:0}));
   const measureWords=/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i;
   const excludedWords=/(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i;
   const candidates=numericKeys.filter(x=>x.values.length>=1&&!excludedWords.test(x.key));
@@ -100,7 +100,7 @@ function normalizeRow(raw: RowData, i: number): Order | null {
     const score=(x:typeof a)=> (measureWords.test(x.key)?100:0)+(x.key.toLowerCase().includes("weekly_sales")?50:0)+(x.values.length/Math.max(entries.length,1))*10;
     return score(b)-score(a);
   })[0];
-  const measure=chosen?.key;
+  const measure=preferredMeasure || chosen?.key;
   const measureValue=measure?(parseNumber(raw[measure])??0):1;
   const quantityRaw=find("quantity","qty","units_sold","units","item_quantity");
   const qty=Math.max(0,parseNumber(quantityRaw)??1);
@@ -214,13 +214,14 @@ export default function Home() {
       } else if(file.name.endsWith(".json")) {
         const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
       } else throw new Error("Use CSV, Excel or JSON for now.");
-      const normalized=raw.map(normalizeRow).filter(Boolean) as Order[];
-      if(!normalized.length) throw new Error("This file has no readable data rows. Check that the first row contains column headers and try again.");
+      if(!raw.length||!raw[0]||typeof raw[0]!=="object") throw new Error("This file has no readable records. Check that it contains tabular rows with column headers.");
       const headers=Object.keys(raw[0]||{});
       const numericColumns=headers.filter(k=>raw.slice(0,200).filter(row=>row[k]!==""&&row[k]!==null&&row[k]!==undefined).length>0&&raw.slice(0,200).filter(row=>{const v=row[k];return v!==""&&v!==null&&v!==undefined&&Number.isFinite(typeof v==="number"?v:Number(String(v).replace(/[$,%\\s,]/g,"")));}).length>=Math.max(2,Math.floor(Math.min(raw.length,200)*.25)));
       const dateColumn=headers.find(k=>/date|time|timestamp|week|month|period/i.test(k))||null;
       const categoricalColumns=headers.filter(k=>!numericColumns.includes(k)&&k!==dateColumn);
       const primaryMeasure=numericColumns.find(k=>/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i.test(k))||numericColumns[0]||null;
+      const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure)).filter(Boolean) as Order[];
+      if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
       const name=(file.name+" "+headers.join(" ")).toLowerCase();
       const kind=/employee|staff|attendance|salary|department|performance/.test(name)?"Workforce / HR":/student|grade|school|course|exam|education/.test(name)?"Education":/patient|diagnosis|hospital|health|medical/.test(name)?"Healthcare":/stock|portfolio|investment|transaction|expense|budget/.test(name)?"Finance":/sales|revenue|order|retail|store|product/.test(name)?"Retail / sales":"General dataset";
       const identifierColumns=headers.filter(k=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code|flag)(_|$)/i.test(k));
