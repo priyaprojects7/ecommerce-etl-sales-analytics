@@ -80,11 +80,11 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const profile = analysis.dataset_profile || body.profile || {};
     const numericFields: string[] = Array.isArray(profile.numericColumns) ? profile.numericColumns : [];
     const dimensionFields: string[] = Array.isArray(profile.dimensionColumns) ? profile.dimensionColumns : [];
-    const requestedChartType = /\bscatter\b/.test(q) ? "scatter" : /\barea\b/.test(q) ? "area" : /\bline\b/.test(q) ? "line" : /\bpie\b|\bdonut\b/.test(q) ? "pie" : /\bbar\b/.test(q) ? "bar" : null;
+    const requestedChartType = /\bscatter\b/.test(q) ? "scatter" : /\barea\b/.test(q) ? "area" : /\bline\b|\btrend\b|\bover time\b|\bmonthly\b/.test(q) ? "line" : /\bpie\b|\bdonut\b/.test(q) ? "pie" : /\bbar\b/.test(q) ? "bar" : null;
     const chartRequested = Boolean(requestedChartType || /\b(chart|graph|plot|visuali[sz]e)\b/.test(q));
     const inferredGroup = /\b(month|monthly|over time|trend|time series|last \d+ months?|past \d+ months?)\b/.test(q) ? "month" : /\b(city|cities|location|geograph)\b/.test(q) ? "city" : /\bcustomer\b/.test(q) ? "customer" : /\bproduct\b/.test(q) ? "product" : "category";
     const inferredMetric = /\b(order volume|number of orders|orders)\b/.test(q) ? "orders" : /\b(units|quantity|volume sold)\b/.test(q) ? "units" : /\baverage order value|aov\b/.test(q) ? "average_order_value" : "sales";
-    const chartSource = parsed.chart && allowedGroups.has(parsed.chart.groupBy) && allowedMetrics.has(parsed.chart.metric) && allowedChartTypes.has(parsed.chart.chartType) ? parsed.chart : null;
+    const chartSource = parsed.chart && allowedChartTypes.has(parsed.chart.chartType) ? parsed.chart : null;
     const requestedType = requestedChartType || (chartSource ? chartSource.chartType : "bar");
     const wantsOnePerProduct = /\b(each|one per|one for each)\b/.test(q) && /\b(products?|product)\b/.test(q) && /\b(top|highest|best)\b/.test(q);
     const monthWindowMatch = q.match(/(?:last|past)\s+(\d+)\s+months?/);
