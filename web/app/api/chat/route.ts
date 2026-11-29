@@ -115,6 +115,14 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
         description: String(chartSource?.description || (scatterRequested ? "Each point represents a record from the current filtered dataset." : aggregation + " of " + chartValueLabel + " grouped by " + groupByField + ". Values are recalculated from the current filters.")).slice(0, 240),
         chartType: requestedType, groupByField, dateField: profile.dateColumn || null, valueField, aggregation, scatterXField, scatterYField,
         orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical",
+        trace: {
+          method: scatterRequested ? "Scatter plot" : aggregation.toUpperCase() + " grouped by " + (groupByField || "all records"),
+          sourceFields: scatterRequested ? [scatterXField, scatterYField] : aggregation === "count" ? [] : [valueField],
+          groupField: scatterRequested ? null : groupByField || null,
+          aggregation,
+          recordsConsidered: Number(analysis.records),
+          filterScope: "Current dashboard filters"
+        },
         dateWindowMonths, dateAnchor: analysis.date_max ?? null
       };
       if (unsupportedReason) parsed.answer = "I can't create that chart reliably: " + unsupportedReason + " Available numeric fields: " + numericFields.join(", ") + ". Available dimensions: " + dimensionFields.join(", ") + ".";
