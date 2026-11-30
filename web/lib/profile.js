@@ -46,6 +46,26 @@ function profileDataset(rows, fileName = "") {
   const duplicateRows = rows.length - new Set(rows.map((row) => JSON.stringify(row))).size;
   const missingCells = rows.reduce((sum, row) => sum + headers.filter((key) => !nonEmpty(row[key])).length, 0);
   const totalCells = rows.length * headers.length;
+  const fieldQuality = Object.fromEntries(headers.map((key) => {
+    const values = rows.map((row) => row?.[key]);
+    const present = values.filter(nonEmpty);
+    const numericFailures = numericColumns.includes(key) ? present.filter((value) => parseNumeric(value) === null).length : 0;
+    const dateFailures = key === dateColumn ? present.filter((value) => !isDateLike(value)).length : 0;
+    return [key, {
+      missingCount: values.length - present.length,
+      missingPercent: values.length ? Number(((values.length - present.length) / values.length * 100).toFixed(1)) : 0,
+      uniqueCount: new Set(present.map((value) => String(value))).size,
+      numericParseFailures: numericFailures,
+      dateParseFailures: dateFailures
+    }];
+  }));
+  const likelyKeyColumns = headers.filter((key) => rows.length > 0 && fieldQuality[key].uniqueCount === rows.length && fieldQuality[key].missingCount === 0);
+  const sensitiveColumns = headers.filter((key) => /email|phone|mobile|address|ssn|social.?security|date.?of.?birth|full.?name|first.?name|last.?name|patient.?name|employee.?name|customer.?name/i.test(key));
+  const qualityWarnings = [];
+  if (duplicateRows) qualityWarnings.push(duplicateRows + " exact duplicate rows");
+  if (missingCells) qualityWarnings.push(missingCells + " missing cells");
+  if (sensitiveColumns.length) qualityWarnings.push(sensitiveColumns.length + " fields may contain personal information");
+  if (Object.values(fieldQuality).some((field) => field.numericParseFailures > 0 || field.dateParseFailures > 0)) qualityWarnings.push("some values could not be parsed as numbers or dates");
   const statusColumn = headers.find((key) => /status|outcome|result|state|active|approved/i.test(key)) || null;
   const searchable = (fileName + " " + headers.join(" ")).toLowerCase();
   const kind = /employee|staff|attendance|salary|department|performance/.test(searchable) ? "Workforce / HR"
@@ -55,6 +75,6 @@ function profileDataset(rows, fileName = "") {
     : /sales|revenue|order|retail|store|product/.test(searchable) ? "Retail / sales" : "General dataset";
   return { kind, metric: primaryMeasure || "Record count", numericColumns, categoricalColumns,
     dimensionColumns, dateColumn, statusColumn, rowCount: rows.length, fieldCount: headers.length, headers,
-    quality: { duplicateRows, missingCells, missingPercent: totalCells ? Number((missingCells / totalCells * 100).toFixed(1)) : 0 } };
+    quality: { duplicateRows, missingCells, missingPercent: totalCells ? Number((missingCells / totalCells * 100).toFixed(1)) : 0, fields: fieldQuality, likelyKeyColumns, sensitiveColumns, warnings: qualityWarnings } };
 }
 module.exports = { profileDataset, parseNumeric };
