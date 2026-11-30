@@ -67,3 +67,20 @@ npm run build
 ```
 
 The analytics tests cover currency/number parsing, arbitrary dimension grouping, sum/average/count aggregation and scatter points. GitHub Actions runs these checks for changes to both `main` and `product-redesign`.
+
+
+## Trust and governance foundation (in progress)
+
+- A draft semantic model is generated from detected fields. Detected numeric fields are explicitly marked unapproved until a business owner confirms what they mean.
+- Weekly reporting defaults to Monday through Sunday in America/New_York. The calendar and timezone are carried with AI requests; they are not silently inferred from a browser's locale.
+- AI responses now receive semantic definitions and saved analysis snapshots as context, and return an evidence summary with dataset, record count, date range, metric source column, aggregation and approval status.
+- Users can save an aggregate analysis snapshot separately from chat history. The last 50 snapshots are stored in browser local storage and the latest 10 are available to Ask PULSE for explicit historical comparisons.
+- Upload profiling now reports missing cells, exact duplicate rows, likely unique-key columns, numeric/date parsing failures and fields that may contain personal information. It does not silently rewrite the source file.
+
+## Important limits
+
+PULSE is not yet a continuous monitoring service. The browser must be open to upload and analyse a file; there is no connected source, server-side dataset store, scheduled refresh, alert delivery or background worker yet. Saved analysis memory is local to the same browser profile and device. Clearing browser site data removes it.
+
+The semantic model is a draft, not a company-wide governed catalog. The default weekly calendar is a starting convention and must be confirmed by each organisation. Metric definitions such as product views, conversion, active customers, profit and revenue need explicit event, inclusion and exclusion rules before PULSE can treat them as approved.
+
+Multiple uploaded tables, automatic join inference, join-cardinality checks, role-based access, column masking, account-synced memory and a persistent monitoring backend remain planned work. Sensitive-field detection currently flags possible PII; it is not a substitute for access controls or a complete privacy review.
