@@ -275,7 +275,7 @@ export default function Home() {
     setChatHistory(prev=>[...prev,userMsg]);setChatInput("");setChatBusy(true);
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-        question:q,rows:[],profile:datasetProfile,
+        question:q,rows:[],profile:datasetProfile,semanticModel,
         analysis:chatAnalysis,dataset,history:chatHistory.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
