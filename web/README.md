@@ -84,3 +84,18 @@ PULSE is not yet a continuous monitoring service. The browser must be open to up
 The semantic model is a draft, not a company-wide governed catalog. The default weekly calendar is a starting convention and must be confirmed by each organisation. Metric definitions such as product views, conversion, active customers, profit and revenue need explicit event, inclusion and exclusion rules before PULSE can treat them as approved.
 
 Multiple uploaded tables, automatic join inference, join-cardinality checks, role-based access, column masking, account-synced memory and a persistent monitoring backend remain planned work. Sensitive-field detection currently flags possible PII; it is not a substitute for access controls or a complete privacy review.
+
+
+## Neon PostgreSQL setup
+
+PULSE now includes a server-only Neon client, an initial SQL migration, and a database health endpoint.
+
+1. Create a Neon project and database.
+2. In Neon, open **SQL Editor** and run the complete file at `web/db/migrations/0001_initial_schema.sql`.
+3. Copy the pooled connection string from Neon. Add it to Vercel as `DATABASE_URL` for the Production, Preview and Development environments you use. Keep it server-side; do not prefix it with `NEXT_PUBLIC_` and do not commit it.
+4. Redeploy the `product-redesign` branch.
+5. Open `/api/db/health` on the deployed app. A successful response reports `configured: true` and `connected: true`.
+
+For local development, put the same value in `web/.env.local`. That file must remain untracked.
+
+The initial schema creates workspace, dataset, dataset-version, semantic-model, analysis-snapshot, relationship, monitoring-rule, monitoring-run, insight and audit-event tables. This is the storage foundation; the app does not write uploaded raw data or snapshots to Neon until the workspace identity and access-control layer is connected. Do not put real customer or employee data into the database until that layer is enabled and reviewed.
