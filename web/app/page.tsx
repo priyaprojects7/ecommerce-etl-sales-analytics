@@ -121,13 +121,14 @@ export default function Home() {
   const [chatBusy,setChatBusy] = useState(false);
   const [chatHistory,setChatHistory] = useState<any[]>([]);
   const [chatHistoryLoaded,setChatHistoryLoaded] = useState(false);
+  const [savedAnalyses,setSavedAnalyses] = useState<any[]>([]);
   const [chatChart,setChatChart] = useState<any>(null);
   const [whatIf,setWhatIf] = useState(8);
   const [metric,setMetric] = useState("Sales");
   const fileRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
-  useEffect(()=>{ try { const saved=localStorage.getItem("pulse-chat-history-v1"); if(saved) setChatHistory(JSON.parse(saved)); } catch {} finally { setChatHistoryLoaded(true); } },[]);
-  useEffect(()=>{ if(chatHistoryLoaded) { try { localStorage.setItem("pulse-chat-history-v1",JSON.stringify(chatHistory)); } catch {} } },[chatHistory,chatHistoryLoaded]);
+  useEffect(()=>{ try { const saved=localStorage.getItem("pulse-chat-history-v1"); if(saved) setChatHistory(JSON.parse(saved)); const snapshots=localStorage.getItem("pulse-analysis-memory-v1"); if(snapshots) setSavedAnalyses(JSON.parse(snapshots)); } catch {} finally { setChatHistoryLoaded(true); } },[]);
+  useEffect(()=>{ if(chatHistoryLoaded) { try { localStorage.setItem("pulse-chat-history-v1",JSON.stringify(chatHistory)); localStorage.setItem("pulse-analysis-memory-v1",JSON.stringify(savedAnalyses)); } catch {} } },[chatHistory,savedAnalyses,chatHistoryLoaded]);
   useEffect(()=>{ chatEndRef.current?.scrollIntoView({behavior:"smooth"}); },[chatHistory,chatBusy]);
 
   const minDate = useMemo(()=>rows.reduce((m,r)=>r.date<m?r.date:m, rows[0]?.date ?? new Date()),[rows]);
@@ -275,7 +276,7 @@ export default function Home() {
     setChatHistory(prev=>[...prev,userMsg]);setChatInput("");setChatBusy(true);
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-        question:q,rows:[],profile:datasetProfile,semanticModel,
+        question:q,rows:[],profile:datasetProfile,semanticModel,savedAnalyses:savedAnalyses.slice(-10),
         analysis:chatAnalysis,dataset,history:chatHistory.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
@@ -290,6 +291,27 @@ export default function Home() {
     const headers=datasetProfile.headers?.length?datasetProfile.headers:["id","date","category","metric"];
     const csv=[headers.map((v:string)=>'"'+String(v).replace(/"/g,'""')+'"').join(","),...filtered.map(r=>headers.map((h:string)=>'"'+String(r.raw?.[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="pulse_filtered_dataset.csv";a.click();URL.revokeObjectURL(url);
+  }
+
+  function saveAnalysisSnapshot() {
+    const snapshot = {
+      id: "analysis-" + Date.now(),
+      savedAt: new Date().toISOString(),
+      dataset,
+      filters: { dateRange: range, category, status: statusFilter, search },
+      semanticModel,
+      profile: { kind: datasetProfile.kind, metric: primaryMetricLabel, dateColumn: datasetProfile.dateColumn, dimensionColumns: datasetProfile.dimensionColumns, rowCount: datasetProfile.rowCount },
+      summary: {
+        records: filtered.length,
+        metricTotal: primaryMetricTotal,
+        metricAverage: averagePrimaryMetric,
+        distinctGroups: new Set(filtered.map(r => r.category)).size,
+        dateStart: minDate?.getTime() > 0 ? minDate.toISOString() : null,
+        dateEnd: maxDate?.getTime() > 0 ? maxDate.toISOString() : null
+      }
+    };
+    setSavedAnalyses(prev => [...prev, snapshot].slice(-50));
+    setNotice("Saved analysis snapshot. It is stored separately from chat history in this browser.");
   }
 
   function exportAnalysisReport() {
@@ -333,7 +355,7 @@ export default function Home() {
       <div className="content">
         <div className="page-heading">
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>Explore patterns, compare groups and ask questions about the fields in your dataset.</p></div>
-          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
+          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot}><Bookmark size={15}/> Save analysis</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
           <div className="kpi-grid">
