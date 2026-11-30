@@ -28,3 +28,14 @@ test("reports missing cells and exact duplicate rows", () => {
   assert.equal(p.quality.duplicateRows, 1);
   assert.equal(p.quality.missingCells, 1);
 });
+test("profiles sensitive fields and numeric parse failures without exposing values", () => {
+  const p = profileDataset([
+    { customer_email: "a@example.com", amount: "10.50" },
+    { customer_email: "b@example.com", amount: "not available" },
+    { customer_email: "", amount: "12.00" }
+  ]);
+  assert.deepEqual(p.quality.sensitiveColumns, ["customer_email"]);
+  assert.equal(p.quality.fields.amount.numericParseFailures, 1);
+  assert.equal(p.quality.fields.customer_email.missingCount, 1);
+  assert.ok(p.quality.warnings.some((warning) => warning.includes("personal information")));
+});
