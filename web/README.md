@@ -1,8 +1,41 @@
-# PULSE — Company Intelligence
+# PULSE
 
-PULSE is the React-based product interface for the E-Commerce ETL & Sales Analytics project. The existing Python/ DuckDB pipeline remains in the repository; this new interface is being built as the shareable product experience.
+PULSE is a browser-based analytics workspace. Upload a dataset, review its structure and data quality, explore the numbers, and ask questions in plain language.
 
-## Run the web application
+The repository also contains the original Python and DuckDB e-commerce pipeline. The instructions below distinguish using the deployed app from running the code as a developer.
+
+## Use PULSE
+
+Open the deployed application:
+
+https://ecommerce-etl-sales-analytics.vercel.app/
+
+You can upload a CSV, Excel (.xlsx/.xls), or JSON file from the dashboard. The current browser-based version analyses one uploaded file at a time. It does not yet save uploaded files to a PULSE account or sync them across devices.
+
+**You do not need an OpenAI API key to use the hosted app.** The hosted app sends AI requests through its server-side configuration. The platform owner manages the API key and pays the associated API usage. Never enter an API key into the PULSE interface.
+
+## What is available now
+
+- Dashboard with dataset overview, filters and summary metrics.
+- Upload and inspect CSV, Excel and JSON files.
+- Dataset profiling for numeric fields, dimensions, missing values, duplicates and possible personal-information columns.
+- Charts and grouped summaries based on detected fields.
+- Ask PULSE questions about the active dataset and request charts.
+- Save a report or export the filtered rows.
+- Save analysis snapshots and chat history in the current browser profile.
+
+## Current limitations
+
+- Uploads are processed in the browser and are not yet persisted to a user account or Neon database.
+- Chat history and saved analysis snapshots are stored in browser local storage. They do not sync across devices and can be lost if browser site data is cleared.
+- The current upload flow handles one file at a time. Multi-table joins and relationship validation are not available yet.
+- Detected measures are suggestions, not approved business definitions. Confirm what fields such as revenue, conversion or active customers mean before relying on them.
+- PULSE is not continuously monitoring a live data source. There are no scheduled refreshes or alert notifications yet.
+- Possible PII is flagged during profiling; full account-based access control and column masking are not yet implemented.
+
+Treat results as analytical assistance and verify definitions and source data before using them for financial or operational decisions.
+
+## Run the web app locally (developers)
 
 Requirements: Node.js 20 or newer.
 
@@ -14,50 +47,38 @@ npm run dev
 
 Open http://localhost:3000.
 
-## Current capabilities
+For local AI development only, create `.env.local` in the `web` directory and set:
 
-- Responsive SaaS-style workspace with overview, navigation and KPI cards.
-- Interactive date-window and category filters.
-- Revenue trend chart with sales/orders metric toggle.
-- Category mix, product rankings, recent order table and calculated data observations.
-- Search across order IDs, customers, products and cities.
-- Upload CSV, Excel (.xlsx/.xls) or JSON files in the browser.
-- Export the currently filtered rows to CSV.
-- What-if control and deeper business workspaces are planned for subsequent iterations.
+```bash
+OPENAI_API_KEY=your_api_key
+OPENAI_MODEL=gpt-4o-mini
+```
 
-## Data handling
+This local key is used by the developer's local server. It is not required by people using the hosted PULSE app. The key must stay server-side: do not use a `NEXT_PUBLIC_` prefix, commit `.env.local`, or paste the key into chat. In the deployed app, the platform owner configures the key in the hosting environment.
 
-The first screen uses clearly labeled synthetic demonstration data. Uploaded files are parsed in the browser and replace the current in-memory view; files are not sent to a server or saved. The current single-file parser maps common sales fields. It does not yet perform a full multi-table relational model or guarantee that every source schema is interpreted correctly. Check the field mapping and data definitions before using results for business decisions.
+## Neon database setup (platform owner)
 
-## Architecture roadmap
+PULSE includes a server-only Neon client, an initial SQL migration and a database health endpoint. The schema is a foundation; dataset and snapshot persistence is not connected yet.
 
-- Frontend: Next.js, React, TypeScript, Recharts.
-- Analytics API: Python + FastAPI.
-- Storage/query layer: retain DuckDB for local analytical workloads; add PostgreSQL if persistent multi-user workspaces are needed.
-- Deployment: web frontend and API deployed separately, with environment-based API configuration.
+1. Create a Neon project and database.
+2. Run `web/db/migrations/0001_initial_schema.sql` in the Neon SQL Editor.
+3. Add the pooled Neon connection string to Vercel as `DATABASE_URL` for the environments you use. Keep it server-side and do not commit it.
+4. Redeploy the `product-redesign` branch.
+5. Check `/api/db/health`. A successful connection reports `configured: true` and `connected: true`.
 
-## AI analyst
+Do not store real customer or employee data in Neon until user identity, workspace ownership and access controls are implemented and reviewed.
 
-The Ask PULSE panel answers questions using the currently filtered dataset, can propose a chart, and renders that chart on the dashboard. Conversation history is saved in the browser's local storage for later reference on the same browser/profile. It is not yet a cross-device or account-synced history.
+## Architecture
 
-To enable AI answers:
-
-1. Copy `.env.example` to `.env.local` in the `web` folder.
-2. Set `OPENAI_API_KEY` to your own API key and optionally set `OPENAI_MODEL`.
-3. Restart `npm run dev`.
-
-The key is read only by the Next.js server route at `/api/chat`; it is not sent to the browser. Do not commit `.env.local` or paste the key into chat.
-
-The current AI context includes up to 250 rows from the active filtered view. The assistant explains this limitation and should not be treated as an audited financial system. More complete aggregation, saved named conversations, user accounts, and server-side dataset storage are planned for the FastAPI-backed release.
-
-
-## Dynamic chart engine
-
-AI-generated charts use the exact detected source columns rather than a fixed retail-only grouping list. Bar and pie charts can group by any detected dimension; line and area charts use the detected date field; scatter charts use any two detected numeric fields. Numeric aggregations include sum, average, count, minimum and maximum. Missing or invalid values are excluded from numeric aggregates, and chart results are recalculated from the current dashboard filters.
+- Web app: Next.js, React, TypeScript and Recharts.
+- AI endpoint: Next.js server route using the platform's server-side OpenAI configuration.
+- Database foundation: Neon PostgreSQL.
+- Existing ETL pipeline: Python, Streamlit and DuckDB.
+- Planned work: authenticated workspaces, secure dataset storage, multi-file relationships, governed metric definitions, cross-device analysis memory and scheduled monitoring.
 
 ## Quality checks
 
-Run the web checks from this directory:
+Run from the `web` directory:
 
 ```bash
 npm install
@@ -65,37 +86,3 @@ npm test
 npx tsc --noEmit
 npm run build
 ```
-
-The analytics tests cover currency/number parsing, arbitrary dimension grouping, sum/average/count aggregation and scatter points. GitHub Actions runs these checks for changes to both `main` and `product-redesign`.
-
-
-## Trust and governance foundation (in progress)
-
-- A draft semantic model is generated from detected fields. Detected numeric fields are explicitly marked unapproved until a business owner confirms what they mean.
-- Weekly reporting defaults to Monday through Sunday in America/New_York. The calendar and timezone are carried with AI requests; they are not silently inferred from a browser's locale.
-- AI responses now receive semantic definitions and saved analysis snapshots as context, and return an evidence summary with dataset, record count, date range, metric source column, aggregation and approval status.
-- Users can save an aggregate analysis snapshot separately from chat history. The last 50 snapshots are stored in browser local storage and the latest 10 are available to Ask PULSE for explicit historical comparisons.
-- Upload profiling now reports missing cells, exact duplicate rows, likely unique-key columns, numeric/date parsing failures and fields that may contain personal information. It does not silently rewrite the source file.
-
-## Important limits
-
-PULSE is not yet a continuous monitoring service. The browser must be open to upload and analyse a file; there is no connected source, server-side dataset store, scheduled refresh, alert delivery or background worker yet. Saved analysis memory is local to the same browser profile and device. Clearing browser site data removes it.
-
-The semantic model is a draft, not a company-wide governed catalog. The default weekly calendar is a starting convention and must be confirmed by each organisation. Metric definitions such as product views, conversion, active customers, profit and revenue need explicit event, inclusion and exclusion rules before PULSE can treat them as approved.
-
-Multiple uploaded tables, automatic join inference, join-cardinality checks, role-based access, column masking, account-synced memory and a persistent monitoring backend remain planned work. Sensitive-field detection currently flags possible PII; it is not a substitute for access controls or a complete privacy review.
-
-
-## Neon PostgreSQL setup
-
-PULSE now includes a server-only Neon client, an initial SQL migration, and a database health endpoint.
-
-1. Create a Neon project and database.
-2. In Neon, open **SQL Editor** and run the complete file at `web/db/migrations/0001_initial_schema.sql`.
-3. Copy the pooled connection string from Neon. Add it to Vercel as `DATABASE_URL` for the Production, Preview and Development environments you use. Keep it server-side; do not prefix it with `NEXT_PUBLIC_` and do not commit it.
-4. Redeploy the `product-redesign` branch.
-5. Open `/api/db/health` on the deployed app. A successful response reports `configured: true` and `connected: true`.
-
-For local development, put the same value in `web/.env.local`. That file must remain untracked.
-
-The initial schema creates workspace, dataset, dataset-version, semantic-model, analysis-snapshot, relationship, monitoring-rule, monitoring-run, insight and audit-event tables. This is the storage foundation; the app does not write uploaded raw data or snapshots to Neon until the workspace identity and access-control layer is connected. Do not put real customer or employee data into the database until that layer is enabled and reviewed.
