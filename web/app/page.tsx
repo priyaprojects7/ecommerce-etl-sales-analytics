@@ -5,6 +5,7 @@ import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { buildGeneratedChartData } from "../lib/analytics";
 import { profileDataset } from "../lib/profile";
+import { buildSemanticModel } from "../lib/semantic";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays,
   ChevronDown, ChevronRight, CircleHelp, Command, Download, FileSpreadsheet, Filter,
@@ -105,7 +106,8 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
 export default function Home() {
   const [rows,setRows] = useState<Order[]>(demo);
   const [dataset,setDataset] = useState("Demo commerce dataset");
-  const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dateColumn:"date",rowCount:demo.length});
+  const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dimensionColumns:["category","product"],headers:["sales","date","category","product"],dateColumn:"date",rowCount:demo.length});
+  const semanticModel = useMemo(()=>buildSemanticModel(datasetProfile),[datasetProfile]);
   const [active,setActive] = useState("Overview");
   const [range,setRange] = useState("All time");
   const [category,setCategory] = useState("All categories");
@@ -277,7 +279,7 @@ export default function Home() {
         analysis:chatAnalysis,dataset,history:chatHistory.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
-      const assistantMsg={id:Date.now()+1,role:"assistant",content:data.answer,createdAt:new Date().toISOString(),chart:data.chart||null,charts:data.charts||null,insight:data.insight||""};
+      const assistantMsg={id:Date.now()+1,role:"assistant",content:data.answer,createdAt:new Date().toISOString(),chart:data.chart||null,charts:data.charts||null,insight:data.insight||"",evidence:data.evidence||null};
       setChatHistory(prev=>[...prev,assistantMsg]);
     } catch(e:any) {
       setChatHistory(prev=>[...prev,{id:Date.now()+2,role:"assistant",content:e.message||"Something went wrong.",createdAt:new Date().toISOString()}]);
@@ -391,7 +393,7 @@ export default function Home() {
         <div className="chat-context"><Sparkles size={14}/> Answers use detected fields and your current dataset filters.</div>
         <div className="chat-messages">
           {chatHistory.length===0&&<div className="chat-welcome"><div className="chat-welcome-icon"><Sparkles size={23}/></div><h3>What would you like to understand?</h3><p>Ask about performance, compare groups, find patterns, or request a chart. I'll explain the result and show the data behind it.</p><div className="prompt-chips">{(isRetailDataset?["Which category drives the most sales?","Show monthly sales trend","Compare sales by city","Which products need attention?","Explain average order value"]:["Summarize this dataset","Which groups have the highest average "+primaryMetricLabel+"?","Show the distribution of "+primaryMetricLabel,"Which numeric fields are correlated?","Find missing values and outliers"]).map(q=><button key={q} onClick={()=>askPulse(q)}>{q}<ChevronRight size={13}/></button>)}</div></div>}
-          {chatHistory.map((m:any)=><div className={"chat-message "+m.role} key={m.id}><div className="message-avatar">{m.role==="assistant"?<Bot size={15}/>:<span>TS</span>}</div><div className="message-body"><div className="message-role">{m.role==="assistant"?"PULSE":"YOU"} <span>{new Date(m.createdAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p>{m.content}</p>{m.chart&&<button className="inline-chart-btn" onClick={()=>{setChatOpen(false);document.querySelector(".ai-chart-panel")?.scrollIntoView({behavior:"smooth",block:"start"});}}> <TrendingUp size={14}/> Show chart on dashboard</button>}</div></div>)}
+          {chatHistory.map((m:any)=><div className={"chat-message "+m.role} key={m.id}><div className="message-avatar">{m.role==="assistant"?<Bot size={15}/>:<span>TS</span>}</div><div className="message-body"><div className="message-role">{m.role==="assistant"?"PULSE":"YOU"} <span>{new Date(m.createdAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p>{m.content}</p>{m.evidence&&<div className="message-evidence"><span>Evidence</span><small>{m.evidence.recordsConsidered?.toLocaleString()} records · {m.evidence.metric?.sourceColumn ? m.evidence.metric.sourceColumn+" · "+m.evidence.metric.aggregation : "No defined metric"} · {m.evidence.reportingTimeZone || "Timezone not set"}</small>{m.evidence.metric&&!m.evidence.metric.approved&&<small>Detected field only. Business definition not yet approved.</small>}</div>}{m.chart&&<button className="inline-chart-btn" onClick={()=>{setChatOpen(false);document.querySelector(".ai-chart-panel")?.scrollIntoView({behavior:"smooth",block:"start"});}}> <TrendingUp size={14}/> Show chart on dashboard</button>}</div></div>)}
           {chatBusy&&<div className="chat-message assistant"><div className="message-avatar"><Bot size={15}/></div><div className="typing"><i/><i/><i/></div></div>}
           <div ref={chatEndRef}/>
         </div>
