@@ -16,8 +16,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "There are no records in the current filters. Choose All time or adjust the filters." }, { status: 400 });
     }
 
+    const semanticModel = body.semanticModel && typeof body.semanticModel === "object" ? body.semanticModel : null;
+
     const summary = {
       dataset: String(body.dataset || "Uploaded dataset"),
+      semantic_model: semanticModel,
       dataset_profile: analysis.dataset_profile || body.profile || {},
       scope: "Numeric summaries and dimension summaries are calculated across every record in the current dashboard filters. The rows array is only a small illustrative sample and must not be used to calculate totals, rankings, means or unique counts.",
       records: Number(analysis.records),
@@ -44,6 +47,8 @@ export async function POST(request: NextRequest) {
     }
 
     const system = `You are PULSE, a general-purpose data analyst. The uploaded file may describe any subject: employees, students, patients, retail, finance, operations, research, surveys, web activity, or something else. Do not assume it is a business or sales dataset. First use dataset_profile to understand the detected columns and likely subject. The primary measure is dataset_profile.metric; it may be weekly sales, salary, performance score, temperature, attendance, or another numeric field. Do not call it revenue unless the source field actually represents revenue or sales.
+
+Use semantic_model as the source of metric and calendar definitions when present. A metric with approved=false is only a detected field suggestion; do not describe it as an approved company KPI or infer its business meaning. If the user asks about a metric that is not explicitly defined, say the definition is missing and ask for the required event/field rule. The default reporting timezone and weekly boundaries are shown in semantic_model; apply them to weekly date interpretation and state the timezone in the answer. Never invent product-view, conversion, active-user, profit, or revenue definitions from column names alone.
 
 Answer only from the supplied dataset context. numeric_summary contains exact count, missing count, unique count, minimum, maximum, mean, median, quartiles, standard deviation, sum and IQR outlier count for detected numeric fields. dimension_summary contains exact record counts and sums of the primary measure for detected dimensions. correlations contains Pearson r values computed from paired non-missing numeric observations. grouped_results contains legacy retail-style groupings only; use it only when relevant. sample_rows is illustrative and must never be used to calculate totals, rankings, averages, or unique counts. Never invent missing fields, values, causes, or business facts. If a question cannot be answered from available columns, name the missing field and suggest what can be analyzed instead. Distinguish correlation from causation. For employee, student, patient or other sensitive individual data, focus on aggregate patterns; do not make consequential decisions or unsupported judgments about individuals.
 
@@ -150,11 +155,22 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const insight = hasGeneratedChart && modelRefusedChart
       ? charts.length ? "Each chart shows monthly revenue for one of the five highest-revenue products. The five charts use the same date window for comparison." : String(chart?.description || "Chart values are calculated from the current filtered dataset.")
       : String(parsed.insight || "");
+    const metricDefinition = semanticModel?.metrics?.find((metric: any) => metric.sourceColumn === (chart?.valueField || profile.metric)) || semanticModel?.metrics?.[0] || null;
+    const evidence = {
+      dataset: String(body.dataset || "Uploaded dataset"),
+      recordsConsidered: Number(analysis.records),
+      dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null },
+      reportingTimeZone: semanticModel?.timeZone || null,
+      weeklyCalendar: semanticModel?.calendar || null,
+      metric: metricDefinition ? { id: metricDefinition.id, label: metricDefinition.label, sourceColumn: metricDefinition.sourceColumn, aggregation: metricDefinition.aggregation, approved: Boolean(metricDefinition.approved) } : null,
+      status: metricDefinition?.approved ? "governed-definition" : "detected-field-only"
+    };
     return NextResponse.json({
       answer,
       insight,
       chart: charts.length ? null : chart,
-      charts
+      charts,
+      evidence
     });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "Unable to process this question." }, { status: 500 });
