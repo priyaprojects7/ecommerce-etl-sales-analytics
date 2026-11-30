@@ -203,7 +203,7 @@ export default function Home() {
       setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
-      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":""].filter(Boolean);
+      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
       setNotice("Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
     } catch(e:any) {setNotice(e.message||"Could not read this file.");}
   }
