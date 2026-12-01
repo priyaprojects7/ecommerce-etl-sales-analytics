@@ -328,7 +328,7 @@ export default function Home() {
     setChatHistory(prev=>[...prev,userMsg]);setChatInput("");setChatBusy(true);
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-        question:q,rows:[],profile:datasetProfile,semanticModel,savedAnalyses:savedAnalyses.slice(-10),
+        question:q,rows:[],profile:datasetProfile,semanticModel,savedAnalyses:savedAnalyses.slice(0,10),
         analysis:chatAnalysis,dataset,history:chatHistory.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
@@ -343,6 +343,19 @@ export default function Home() {
     const headers=datasetProfile.headers?.length?datasetProfile.headers:["id","date","category","metric"];
     const csv=[headers.map((v:string)=>'"'+String(v).replace(/"/g,'""')+'"').join(","),...filtered.map(r=>headers.map((h:string)=>'"'+String(r.raw?.[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="pulse_filtered_dataset.csv";a.click();URL.revokeObjectURL(url);
+  }
+
+  async function deleteAnalysisSnapshot(snapshotId:string) {
+    if(!confirm("Delete this saved analysis from your PULSE account?")) return;
+    try {
+      const response=await fetch("/api/analysis/snapshots/"+encodeURIComponent(snapshotId),{method:"DELETE",credentials:"same-origin"});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.error||"Could not delete this saved analysis.");
+      setSavedAnalyses(prev=>prev.filter(item=>item.id!==snapshotId));
+      setNotice("Saved analysis deleted from your account.");
+    } catch(error:any) {
+      setNotice(error.message||"Could not delete this saved analysis.");
+    }
   }
 
   async function saveAnalysisSnapshot() {
@@ -489,6 +502,17 @@ export default function Home() {
       <aside className="chat-drawer">
         <div className="chat-header"><div className="chat-brand"><div className="chat-brand-icon"><Bot size={18}/></div><div><b>Ask PULSE</b><small>AI data analyst · {dataset}</small></div></div><div className="chat-header-actions"><button title="Clear chat history" onClick={()=>{if(confirm("Clear all saved PULSE conversations from this browser?")){setChatHistory([]);}}}><Trash2 size={16}/></button><button onClick={()=>setChatOpen(false)}><X size={18}/></button></div></div>
         <div className="chat-context"><Sparkles size={14}/> Answers use detected fields and your current dataset filters.</div>
+        <section style={{padding:"12px 18px",borderBottom:"1px solid #303342"}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+            <b style={{fontSize:12}}>Saved analysis memory</b><span style={{fontSize:10,color:"#9298aa"}}>{savedAnalyses.length} saved</span>
+          </div>
+          {savedAnalyses.length===0?<p style={{fontSize:11,color:"#9298aa",margin:"7px 0 0"}}>Save an analysis from the dashboard to keep its summary in your account, even after clearing this chat.</p>:<div style={{display:"grid",gap:7,marginTop:9}}>
+            {savedAnalyses.slice(0,5).map((item:any)=><div key={item.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"8px 9px",border:"1px solid #303342",borderRadius:9}}>
+              <div style={{minWidth:0}}><b style={{display:"block",fontSize:11,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.title||item.dataset||"Saved analysis"}</b><small style={{display:"block",fontSize:10,color:"#9298aa"}}>{item.summary?.records??"—"} records · {item.savedAt?new Date(item.savedAt).toLocaleDateString():"Saved"}</small></div>
+              <button title="Delete saved analysis" aria-label="Delete saved analysis" onClick={()=>deleteAnalysisSnapshot(item.id)} style={{background:"transparent",border:0,color:"#aab0c0",cursor:"pointer",padding:5}}><Trash2 size={14}/></button>
+            </div>)}
+          </div>}
+        </section>
         <div className="chat-messages">
           {chatHistory.length===0&&<div className="chat-welcome"><div className="chat-welcome-icon"><Sparkles size={23}/></div><h3>What would you like to understand?</h3><p>Ask about performance, compare groups, find patterns, or request a chart. I'll explain the result and show the data behind it.</p><div className="prompt-chips">{(isRetailDataset?["Which category drives the most sales?","Show monthly sales trend","Compare sales by city","Which products need attention?","Explain average order value"]:["Summarize this dataset","Which groups have the highest average "+primaryMetricLabel+"?","Show the distribution of "+primaryMetricLabel,"Which numeric fields are correlated?","Find missing values and outliers"]).map(q=><button key={q} onClick={()=>askPulse(q)}>{q}<ChevronRight size={13}/></button>)}</div></div>}
           {chatHistory.map((m:any)=><div className={"chat-message "+m.role} key={m.id}><div className="message-avatar">{m.role==="assistant"?<Bot size={15}/>:<span>You</span>}</div><div className="message-body"><div className="message-role">{m.role==="assistant"?"PULSE":"YOU"} <span>{new Date(m.createdAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</span></div><p>{m.content}</p>{m.evidence&&<div className="message-evidence"><span>Evidence</span><small>{m.evidence.recordsConsidered?.toLocaleString()} records · {m.evidence.metric?.sourceColumn ? m.evidence.metric.sourceColumn+" · "+m.evidence.metric.aggregation : "No defined metric"} · {m.evidence.reportingTimeZone || "Timezone not set"}</small>{m.evidence.metric&&!m.evidence.metric.approved&&<small>Detected field only. Business definition not yet approved.</small>}</div>}{m.chart&&<button className="inline-chart-btn" onClick={()=>{setChatOpen(false);document.querySelector(".ai-chart-panel")?.scrollIntoView({behavior:"smooth",block:"start"});}}> <TrendingUp size={14}/> Show chart on dashboard</button>}</div></div>)}
