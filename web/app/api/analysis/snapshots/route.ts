@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
       WHERE workspace_id = ${workspaceId}
       ORDER BY created_at DESC
       LIMIT 50`;
-    const snapshots = rows.map((row: any) => ({
+    const snapshots = (rows as any[]).map((row: any) => ({
       id: row.id,
       title: row.title,
       question: row.question,
