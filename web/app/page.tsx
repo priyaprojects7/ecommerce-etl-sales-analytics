@@ -138,23 +138,24 @@ export default function Home() {
   useEffect(()=>{
     const userId=authSession?.user?.id;
     if(!userId){setChatHistory([]);setSavedAnalyses([]);setChatHistoryLoaded(false);return;}
+    let cancelled=false;
     try {
       const saved=localStorage.getItem("pulse-chat-history-v1:"+userId);
-      const snapshots=localStorage.getItem("pulse-analysis-memory-v1:"+userId);
       setChatHistory(saved?JSON.parse(saved):[]);
-      setSavedAnalyses(snapshots?JSON.parse(snapshots):[]);
-    } catch { setChatHistory([]);setSavedAnalyses([]); }
-    finally { setChatHistoryLoaded(true); }
+    } catch { setChatHistory([]); }
+    fetch("/api/analysis/snapshots",{credentials:"same-origin"})
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load saved analyses.");return data;})
+      .then(data=>{if(!cancelled)setSavedAnalyses(Array.isArray(data.snapshots)?data.snapshots:[]);})
+      .catch(()=>{if(!cancelled){setSavedAnalyses([]);setNotice("Saved analysis memory could not be loaded from your account. Refresh the page to retry.");}})
+      .finally(()=>{if(!cancelled)setChatHistoryLoaded(true);});
+    return ()=>{cancelled=true;};
   },[authSession?.user?.id]);
   useEffect(()=>{
     const userId=authSession?.user?.id;
     if(chatHistoryLoaded&&userId){
-      try {
-        localStorage.setItem("pulse-chat-history-v1:"+userId,JSON.stringify(chatHistory));
-        localStorage.setItem("pulse-analysis-memory-v1:"+userId,JSON.stringify(savedAnalyses));
-      } catch {}
+      try { localStorage.setItem("pulse-chat-history-v1:"+userId,JSON.stringify(chatHistory)); } catch {}
     }
-  },[chatHistory,savedAnalyses,chatHistoryLoaded,authSession?.user?.id]);
+  },[chatHistory,chatHistoryLoaded,authSession?.user?.id]);
   useEffect(()=>{
     if(!authSession?.user?.id)return;
     let cancelled=false;
@@ -328,11 +329,12 @@ export default function Home() {
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="pulse_filtered_dataset.csv";a.click();URL.revokeObjectURL(url);
   }
 
-  function saveAnalysisSnapshot() {
+  async function saveAnalysisSnapshot() {
     const snapshot = {
-      id: "analysis-" + Date.now(),
-      savedAt: new Date().toISOString(),
+      title: dataset || "Saved analysis",
+      question: "Dashboard overview",
       dataset,
+      savedAt: new Date().toISOString(),
       filters: { dateRange: range, category, status: statusFilter, search },
       semanticModel,
       profile: { kind: datasetProfile.kind, metric: primaryMetricLabel, dateColumn: datasetProfile.dateColumn, dimensionColumns: datasetProfile.dimensionColumns, rowCount: datasetProfile.rowCount },
@@ -345,8 +347,15 @@ export default function Home() {
         dateEnd: maxDate?.getTime() > 0 ? maxDate.toISOString() : null
       }
     };
-    setSavedAnalyses(prev => [...prev, snapshot].slice(-50));
-    setNotice("Saved analysis snapshot. It is stored separately from chat history in this browser.");
+    try {
+      const response = await fetch("/api/analysis/snapshots",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot)});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.error || "Could not save this analysis.");
+      setSavedAnalyses(prev => [data.snapshot,...prev].slice(0,50));
+      setNotice("Analysis saved to your PULSE account. You can access it after signing in on another device.");
+    } catch(error:any) {
+      setNotice(error.message || "Could not save this analysis to your account.");
+    }
   }
 
   function exportAnalysisReport() {
