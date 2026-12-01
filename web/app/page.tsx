@@ -106,7 +106,9 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
 }
 
 export default function Home() {
-  const { data: authSession, isPending: authPending } = authClient.useSession();
+  const authState = authClient.useSession();
+  const authSession: any = authState.data;
+  const authPending = authState.isPending;
   const [workspaceName,setWorkspaceName] = useState("Private workspace");
   const [rows,setRows] = useState<Order[]>(demo);
   const [dataset,setDataset] = useState("Demo commerce dataset");
