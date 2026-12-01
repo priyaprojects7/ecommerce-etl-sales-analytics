@@ -10,7 +10,7 @@ Open the deployed application:
 
 https://ecommerce-etl-sales-analytics.vercel.app/
 
-You can upload a CSV, Excel (.xlsx/.xls), or JSON file from the dashboard. The current browser-based version analyses one uploaded file at a time. It does not yet save uploaded files to a PULSE account or sync them across devices.
+Create a PULSE account or sign in with email and password. Each account receives a private workspace. The current browser-based version analyses one uploaded file at a time; uploaded files are not yet stored in Neon or synced across devices.
 
 **You do not need an OpenAI API key to use the hosted app.** The hosted app sends AI requests through its server-side configuration. The platform owner manages the API key and pays the associated API usage. Never enter an API key into the PULSE interface.
 
@@ -22,16 +22,16 @@ You can upload a CSV, Excel (.xlsx/.xls), or JSON file from the dashboard. The c
 - Charts and grouped summaries based on detected fields.
 - Ask PULSE questions about the active dataset and request charts.
 - Save a report or export the filtered rows.
-- Save analysis snapshots and chat history in the current browser profile.
+- Save analysis snapshots and chat history separately in the signed-in user's current browser profile.
 
 ## Current limitations
 
-- Uploads are processed in the browser and are not yet persisted to a user account or Neon database.
-- Chat history and saved analysis snapshots are stored in browser local storage. They do not sync across devices and can be lost if browser site data is cleared.
+- Authentication and private workspace records are stored in Neon. Dataset uploads are still processed in the browser and are not yet persisted to Neon.
+- Chat history and saved analysis snapshots are stored in user-specific browser local storage. They do not sync across devices and can be lost if browser site data is cleared.
 - The current upload flow handles one file at a time. Multi-table joins and relationship validation are not available yet.
 - Detected measures are suggestions, not approved business definitions. Confirm what fields such as revenue, conversion or active customers mean before relying on them.
 - PULSE is not continuously monitoring a live data source. There are no scheduled refreshes or alert notifications yet.
-- Possible PII is flagged during profiling; full account-based access control and column masking are not yet implemented.
+- Possible PII is flagged during profiling. Column masking and full workspace membership management are not yet implemented.
 
 Treat results as analytical assistance and verify definitions and source data before using them for financial or operational decisions.
 
@@ -56,25 +56,28 @@ OPENAI_MODEL=gpt-4o-mini
 
 This local key is used by the developer's local server. It is not required by people using the hosted PULSE app. The key must stay server-side: do not use a `NEXT_PUBLIC_` prefix, commit `.env.local`, or paste the key into chat. In the deployed app, the platform owner configures the key in the hosting environment.
 
-## Neon database setup (platform owner)
+## Authentication and database setup (platform owner)
 
-PULSE includes a server-only Neon client, an initial SQL migration and a database health endpoint. The schema is a foundation; dataset and snapshot persistence is not connected yet.
+PULSE uses Better Auth with Neon PostgreSQL for email/password accounts and private workspaces. The authentication tables live in the separate `pulse_auth` schema. The app creates one private workspace for each signed-in user. Uploaded datasets and saved analysis snapshots are not yet persisted server-side.
 
 1. Create a Neon project and database.
-2. Run `web/db/migrations/0001_initial_schema.sql` in the Neon SQL Editor.
-3. Add the pooled Neon connection string to Vercel as `DATABASE_URL` for the environments you use. Keep it server-side and do not commit it.
-4. Redeploy the `product-redesign` branch.
-5. Check `/api/db/health`. A successful connection reports `configured: true` and `connected: true`.
+2. Run `web/db/migrations/0001_initial_schema.sql` if it has not already been applied.
+3. Run `web/db/migrations/0002_auth_and_workspaces.sql` in the Neon SQL Editor to create Better Auth tables and workspace memberships.
+4. In Vercel, set `DATABASE_URL`, `BETTER_AUTH_URL=https://ecommerce-etl-sales-analytics.vercel.app`, and a unique `BETTER_AUTH_SECRET` generated with `openssl rand -base64 32`. Keep all three server-side.
+5. Redeploy the `product-redesign` branch.
+6. Check `/api/db/health`, then test account creation, sign-in, sign-out and `/api/workspace`.
 
-Do not store real customer or employee data in Neon until user identity, workspace ownership and access controls are implemented and reviewed.
+Email verification is disabled in this first release because no production email sender has been configured. Add a verified email delivery provider and password-reset flow before treating accounts as production-ready.
 
 ## Architecture
 
 - Web app: Next.js, React, TypeScript and Recharts.
 - AI endpoint: Next.js server route using the platform's server-side OpenAI configuration.
-- Database foundation: Neon PostgreSQL.
+- Database: Neon PostgreSQL.
+- Authentication: Better Auth with email/password and database-backed sessions.
+- Workspace isolation: one owner workspace per account, with membership records.
 - Existing ETL pipeline: Python, Streamlit and DuckDB.
-- Planned work: authenticated workspaces, secure dataset storage, multi-file relationships, governed metric definitions, cross-device analysis memory and scheduled monitoring.
+- Next work: server-side dataset storage, persistent analysis memory, multi-file relationships, governed metric definitions and scheduled monitoring.
 
 ## Quality checks
 
