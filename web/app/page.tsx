@@ -6,8 +6,10 @@ import * as XLSX from "xlsx";
 import { buildGeneratedChartData } from "../lib/analytics";
 import { profileDataset } from "../lib/profile";
 import { buildSemanticModel } from "../lib/semantic";
+import { authClient } from "../lib/auth-client";
+import AuthScreen from "../components/auth-screen";
 import {
-  Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays,
+  Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays, LogOut,
   ChevronDown, ChevronRight, CircleHelp, Command, Download, FileSpreadsheet, Filter,
   LayoutDashboard, LifeBuoy, Menu, Package, PanelLeftClose, Plus, Search, Settings2,
   ShoppingBag, Sparkles, Target, TrendingUp, Upload, Users, Wallet, X, Zap, Bot, Send, MessageSquareText, History, Trash2, Bookmark, ChevronUp, PanelRightClose
@@ -104,6 +106,8 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
 }
 
 export default function Home() {
+  const { data: authSession, isPending: authPending } = authClient.useSession();
+  const [workspaceName,setWorkspaceName] = useState("Private workspace");
   const [rows,setRows] = useState<Order[]>(demo);
   const [dataset,setDataset] = useState("Demo commerce dataset");
   const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dimensionColumns:["category","product"],headers:["sales","date","category","product"],dateColumn:"date",rowCount:demo.length});
@@ -127,8 +131,35 @@ export default function Home() {
   const [metric,setMetric] = useState("Sales");
   const fileRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
-  useEffect(()=>{ try { const saved=localStorage.getItem("pulse-chat-history-v1"); if(saved) setChatHistory(JSON.parse(saved)); const snapshots=localStorage.getItem("pulse-analysis-memory-v1"); if(snapshots) setSavedAnalyses(JSON.parse(snapshots)); } catch {} finally { setChatHistoryLoaded(true); } },[]);
-  useEffect(()=>{ if(chatHistoryLoaded) { try { localStorage.setItem("pulse-chat-history-v1",JSON.stringify(chatHistory)); localStorage.setItem("pulse-analysis-memory-v1",JSON.stringify(savedAnalyses)); } catch {} } },[chatHistory,savedAnalyses,chatHistoryLoaded]);
+  useEffect(()=>{
+    const userId=authSession?.user?.id;
+    if(!userId){setChatHistory([]);setSavedAnalyses([]);setChatHistoryLoaded(false);return;}
+    try {
+      const saved=localStorage.getItem("pulse-chat-history-v1:"+userId);
+      const snapshots=localStorage.getItem("pulse-analysis-memory-v1:"+userId);
+      setChatHistory(saved?JSON.parse(saved):[]);
+      setSavedAnalyses(snapshots?JSON.parse(snapshots):[]);
+    } catch { setChatHistory([]);setSavedAnalyses([]); }
+    finally { setChatHistoryLoaded(true); }
+  },[authSession?.user?.id]);
+  useEffect(()=>{
+    const userId=authSession?.user?.id;
+    if(chatHistoryLoaded&&userId){
+      try {
+        localStorage.setItem("pulse-chat-history-v1:"+userId,JSON.stringify(chatHistory));
+        localStorage.setItem("pulse-analysis-memory-v1:"+userId,JSON.stringify(savedAnalyses));
+      } catch {}
+    }
+  },[chatHistory,savedAnalyses,chatHistoryLoaded,authSession?.user?.id]);
+  useEffect(()=>{
+    if(!authSession?.user?.id)return;
+    let cancelled=false;
+    fetch("/api/workspace",{credentials:"same-origin"})
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load workspace.");return data;})
+      .then(data=>{if(!cancelled&&data.workspace?.name)setWorkspaceName(data.workspace.name);})
+      .catch(()=>{if(!cancelled)setNotice("Your account is signed in, but the private workspace could not be loaded. Refresh the page or contact support.");});
+    return ()=>{cancelled=true;};
+  },[authSession?.user?.id]);
   useEffect(()=>{ chatEndRef.current?.scrollIntoView({behavior:"smooth"}); },[chatHistory,chatBusy]);
 
   const minDate = useMemo(()=>rows.reduce((m,r)=>r.date<m?r.date:m, rows[0]?.date ?? new Date()),[rows]);
@@ -340,17 +371,20 @@ export default function Home() {
     URL.revokeObjectURL(url);
   }
 
+  if(authPending)return <main className="auth-loading"><div className="brand-name">PULSE<span>.</span></div><p>Checking your account…</p></main>;
+  if(!authSession?.user)return <AuthScreen />;
+
   return <main className="shell">
     <aside className={sidebarOpen?"sidebar":"sidebar collapsed"}>
       <div className="brand"><div className="brand-mark"><Activity size={19}/></div>{sidebarOpen&&<div><div className="brand-name">PULSE<span>.</span></div><div className="brand-sub">DATA INTELLIGENCE</div></div>}</div>
-      <div className="workspace-switch"><div className="workspace-avatar">P</div>{sidebarOpen&&<><div className="workspace-copy"><b>Demo workspace</b><small>Current browser session</small></div><ChevronDown size={15}/></>}</div>
+      <div className="workspace-switch"><div className="workspace-avatar">P</div>{sidebarOpen&&<><div className="workspace-copy"><b>{workspaceName}</b><small>Private workspace</small></div><ChevronDown size={15}/></>}</div>
       {nav.map((item,i)=><div key={item.label}>{item.section&&sidebarOpen&&<div className="nav-section">{item.section}</div>}<button className={"nav-item "+(active===item.label?"active":"")} onClick={()=>setActive(item.label)} title={item.label}><item.icon size={17}/>{sidebarOpen&&<span>{item.label}</span>}{sidebarOpen&&active===item.label&&<span className="nav-dot"/>}</button></div>)}
-      <div className="sidebar-bottom"><button className="nav-item"><Settings2 size={17}/>{sidebarOpen&&"Settings"}</button><button className="nav-item"><LifeBuoy size={17}/>{sidebarOpen&&"Help & support"}</button><div className="profile"><div className="profile-avatar">P</div>{sidebarOpen&&<div><b>Guest session</b><small>Local browser workspace</small></div>}</div></div>
+      <div className="sidebar-bottom"><button className="nav-item"><Settings2 size={17}/>{sidebarOpen&&"Settings"}</button><button className="nav-item"><LifeBuoy size={17}/>{sidebarOpen&&"Help & support"}</button><div className="profile"><div className="profile-avatar">{String(authSession?.user?.name||authSession?.user?.email||"P").slice(0,1).toUpperCase()}</div>{sidebarOpen&&<div style={{minWidth:0,flex:1}}><b>{authSession?.user?.name||"PULSE user"}</b><small>{authSession?.user?.email}</small></div>}<button className="icon-btn" title="Sign out" onClick={()=>authClient.signOut()}><LogOut size={15}/></button></div></div>
     </aside>
     <section className="main-area">
       <header className="topbar">
         <div className="top-left"><button className="icon-btn" onClick={()=>setSidebarOpen(!sidebarOpen)}><PanelLeftClose size={18}/></button><span className="crumb">Workspace</span><ChevronRight size={14}/><b>{active}</b></div>
-        <div className="top-actions"><div className="searchbox"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search this dataset..."/><kbd>⌘ K</kbd></div><button className="chat-launch" onClick={()=>setChatOpen(true)}><Bot size={16}/> Ask PULSE</button><button className="icon-btn"><Bell size={17}/><i/></button><button className="avatar-small">TS</button></div>
+        <div className="top-actions"><div className="searchbox"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search this dataset..."/><kbd>⌘ K</kbd></div><button className="chat-launch" onClick={()=>setChatOpen(true)}><Bot size={16}/> Ask PULSE</button><button className="icon-btn"><Bell size={17}/><i/></button><button className="avatar-small" title={authSession?.user?.email||"Account"}>{String(authSession?.user?.name||authSession?.user?.email||"P").slice(0,1).toUpperCase()}</button></div>
       </header>
       <div className="content">
         <div className="page-heading">
