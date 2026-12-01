@@ -20,7 +20,10 @@ export async function DELETE(request: NextRequest, context: { params: { id: stri
         AND m.workspace_id = s.workspace_id
         AND m.user_id = ${session.user.id}
       RETURNING s.id`;
-    if (!result.length) return NextResponse.json({ error: "Saved analysis not found in your workspace." }, { status: 404 });
+    const deletedRows = Array.isArray(result) ? result : result.rows;
+    if (!deletedRows.length) {
+      return NextResponse.json({ error: "Saved analysis not found in your workspace." }, { status: 404 });
+    }
     return NextResponse.json({ deleted: true, id: snapshotId });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to delete this saved analysis." }, { status: 500 });
