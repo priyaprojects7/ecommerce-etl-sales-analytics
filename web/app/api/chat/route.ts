@@ -7,6 +7,7 @@ const allowedChartTypes = new Set(["bar", "line", "area", "scatter", "pie"]);
 
 export async function POST(request: NextRequest) {
   try {
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured yet." }, { status: 503 });
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session?.user) return NextResponse.json({ error: "Please sign in to use Ask PULSE." }, { status: 401 });
     const body = await request.json();
