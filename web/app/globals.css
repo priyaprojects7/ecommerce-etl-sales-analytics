@@ -47,3 +47,5 @@
 .top-popover-divider{height:1px;background:#303445;margin:0 -2px 7px}
 .account-menu-item{width:100%;display:flex;align-items:center;gap:9px;padding:10px 8px;border:0;border-radius:7px;background:transparent;color:#c9ccda;text-align:left;font-size:11px;cursor:pointer}.account-menu-item:hover{background:#292d3c;color:#fff}.account-menu-item.danger{color:#ff9b9f}
 @media(max-width:620px){.top-popover{right:-5px;width:min(280px,calc(100vw - 24px))}.searchbox{display:none}}
+
+.account-menu-note{padding:9px 8px 11px;color:#858b9d;font-size:10px;line-height:1.5}
