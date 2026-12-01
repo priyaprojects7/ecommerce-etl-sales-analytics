@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "../../../lib/auth";
 
 const allowedGroups = new Set(["category", "product", "customer", "city", "month"]);
 const allowedMetrics = new Set(["sales", "orders", "units", "average_order_value"]);
@@ -6,6 +7,8 @@ const allowedChartTypes = new Set(["bar", "line", "area", "scatter", "pie"]);
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.user) return NextResponse.json({ error: "Please sign in to use Ask PULSE." }, { status: 401 });
     const body = await request.json();
     const question = String(body.question || "").trim();
     const rows = Array.isArray(body.rows) ? body.rows.slice(0, 100) : [];
