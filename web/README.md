@@ -10,7 +10,7 @@ Open the deployed application:
 
 https://ecommerce-etl-sales-analytics.vercel.app/
 
-Create a PULSE account or sign in with email and password. Each account receives a private workspace. The current browser-based version analyses one uploaded file at a time; uploaded files are not yet stored in Neon or synced across devices.
+Create a PULSE account or sign in with email and password. Each account receives a private workspace. The current version analyses one uploaded file at a time; uploaded files are not yet stored in Neon or synced across devices.
 
 **You do not need an OpenAI API key to use the hosted app.** The hosted app sends AI requests through its server-side configuration. The platform owner manages the API key and pays the associated API usage. Never enter an API key into the PULSE interface.
 
@@ -22,13 +22,17 @@ Create a PULSE account or sign in with email and password. Each account receives
 - Charts and grouped summaries based on detected fields.
 - Ask PULSE questions about the active dataset and request charts.
 - Save a report or export the filtered rows.
-- Save analysis snapshots and chat history separately in the signed-in user's current browser profile.
+- Save analysis snapshots to the signed-in user's Neon workspace; snapshots include the selected filters, metric summary, dataset label and semantic-model context.
+- Compare the latest 30 days with the preceding 30 days and quantify the largest group contributions to the change when both periods contain valid dated numeric records.
+- Keep chat history in the signed-in user's current browser profile.
 
 ## Current limitations
 
 - Authentication and private workspace records are stored in Neon. Dataset uploads are still processed in the browser and are not yet persisted to Neon.
-- Chat history and saved analysis snapshots are stored in user-specific browser local storage. They do not sync across devices and can be lost if browser site data is cleared.
+- Saved analysis snapshots are stored in Neon and sync with the signed-in account. Chat history remains in browser local storage and does not sync across devices.
+- Snapshot metadata is persisted, but the original uploaded data file and its complete rows are not. A saved summary cannot independently recalculate an old dataset.
 - The current upload flow handles one file at a time. Multi-table joins and relationship validation are not available yet.
+- The period investigation is descriptive: it calculates group-level contributions to a change. It does not establish causation, and it requires valid dates and numeric values in both comparison windows.
 - Detected measures are suggestions, not approved business definitions. Confirm what fields such as revenue, conversion or active customers mean before relying on them.
 - PULSE is not continuously monitoring a live data source. There are no scheduled refreshes or alert notifications yet.
 - Possible PII is flagged during profiling. Column masking and full workspace membership management are not yet implemented.
