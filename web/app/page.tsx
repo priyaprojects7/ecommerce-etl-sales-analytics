@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import { buildGeneratedChartData } from "../lib/analytics";
 import { profileDataset } from "../lib/profile";
 import { buildSemanticModel } from "../lib/semantic";
+import { buildChangeInvestigation } from "../lib/investigation";
 import { authClient } from "../lib/auth-client";
 import AuthScreen from "../components/auth-screen";
 import {
@@ -179,6 +180,21 @@ export default function Home() {
       (statusFilter==="All statuses" || r.status===statusFilter) &&
       (!search || [r.id,r.customer,r.product,r.city,...Object.values(r.raw||{})].join(" ").toLowerCase().includes(search.toLowerCase())));
   },[rows,range,category,statusFilter,search,maxDate]);
+  const investigation = useMemo(()=>{
+    const comparisonRows=rows.filter(r=>(category==="All categories"||r.category===category)&&
+      (statusFilter==="All statuses"||r.status===statusFilter)&&
+      (!search||[r.id,r.customer,r.product,r.city,...Object.values(r.raw||{})].join(" ").toLowerCase().includes(search.toLowerCase())));
+    const dimension=datasetProfile.dimensionColumns?.[0];
+    const metric=datasetProfile.metric;
+    return buildChangeInvestigation(comparisonRows,{
+      periodDays:30,
+      metricLabel:metric||"Record count",
+      groupLabel:dimension||"Group",
+      dateAccessor:(row:any)=>row.date,
+      valueAccessor:(row:any)=>metric&&row.raw?row.raw[metric]:row.sales,
+      groupAccessor:(row:any)=>dimension&&row.raw?row.raw[dimension]:row.category
+    });
+  },[rows,category,statusFilter,search,datasetProfile]);
   const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
   const totalOrders = new Set(filtered.map(r=>r.id)).size;
   const units = filtered.reduce((a,r)=>a+r.qty,0);
@@ -431,6 +447,19 @@ export default function Home() {
         <div className="kpi-grid">
           {isRetailDataset?<><Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Current selection" icon={Wallet} tint="violet" spark={[]}/><Kpi title="Orders / records" value={totalOrders.toLocaleString()} change="" positive={false} note="Distinct identifiers" icon={ShoppingBag} tint="mint" spark={[]}/><Kpi title="Average per order" value={money(aov)} change="" positive={false} note="Sales divided by distinct IDs" icon={Target} tint="amber" spark={[]}/><Kpi title={hasCost?"Gross profit":"Units / records"} value={hasCost?shortMoney(profit):units.toLocaleString()} change="" positive={false} note={hasCost?"Estimated from supplied costs":"Quantity or record count"} icon={hasCost?TrendingUp:Boxes} tint="blue" spark={[]}/></>:<><Kpi title="Records" value={filtered.length.toLocaleString()} change="" positive={false} note="Rows in current selection" icon={FileSpreadsheet} tint="violet" spark={[]}/><Kpi title={primaryMetricLabel+" · total"} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={primaryMetricLabel==="Record count"?"Count of uploaded records":"Sum of detected measure"} icon={Activity} tint="mint" spark={[]}/><Kpi title={primaryMetricLabel+" · average"} value={(primaryMetricLabel==="Record count"?1:averagePrimaryMetric).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Average across records" icon={Target} tint="amber" spark={[]}/><Kpi title={"Unique "+primaryDimensionLabel} value={new Set(filtered.map(r=>r.category)).size.toLocaleString()} change="" positive={false} note="Distinct dimension values" icon={Users} tint="blue" spark={[]}/></>}
         </div>
+        {investigation&&<div className="panel" style={{marginTop:18,padding:22}}>
+          <div className="panel-head"><div><div className="panel-kicker">PULSE INVESTIGATION · DESCRIPTIVE ANALYSIS</div><h2>What changed, and where?</h2><p>Compares the latest {investigation.periodDays} days with the preceding {investigation.periodDays} days. Uses {investigation.metric} grouped by {investigation.groupBy}.</p></div><span className="chart-type-label">30-DAY COMPARISON</span></div>
+          <div className="kpi-grid" style={{gridTemplateColumns:"repeat(3,minmax(0,1fr))",marginTop:14}}>
+            <Kpi title="Previous period" value={investigation.previous.total.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={new Date(investigation.previous.start).toLocaleDateString()+" – "+new Date(investigation.previous.end).toLocaleDateString()} icon={CalendarDays} tint="violet" spark={[]}/>
+            <Kpi title="Latest period" value={investigation.current.total.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={new Date(investigation.current.start).toLocaleDateString()+" – "+new Date(investigation.current.end).toLocaleDateString()} icon={Activity} tint="mint" spark={[]}/>
+            <Kpi title="Net change" value={(investigation.change>0?"+":"")+investigation.change.toLocaleString(undefined,{maximumFractionDigits:2})} change={investigation.changePercent===null?"% unavailable":(investigation.changePercent>0?"+":"")+investigation.changePercent.toFixed(1)+"%"} positive={investigation.change>=0} note="Period-over-period difference" icon={TrendingUp} tint="amber" spark={[]}/>
+          </div>
+          <h3 style={{marginTop:20}}>Largest group contributions</h3>
+          <div className="table-wrap"><table><thead><tr><th>{investigation.groupBy}</th><th>Previous</th><th>Latest</th><th>Contribution to change</th></tr></thead><tbody>
+            {investigation.drivers.map((driver:any)=><tr key={driver.name}><td>{driver.name}</td><td>{driver.previous.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{driver.current.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td style={{color:driver.contribution>=0?"#64c7b5":"#f28c9d"}}>{driver.contribution>0?"+":""}{driver.contribution.toLocaleString(undefined,{maximumFractionDigits:2})}{driver.contributionShare===null?"":" ("+driver.contributionShare.toFixed(1)+"% of net change)"}</td></tr>)}
+          </tbody></table></div>
+          <p style={{fontSize:11,color:"#9298aa",marginTop:12}}>{investigation.method} The analysis excludes records without a valid date or numeric measure. Dashboard date-range selection does not change these comparison windows; category, status and search filters do.</p>
+        </div>}
         <div className="grid-main">
           <div className="panel revenue-panel">
             <div className="panel-head"><div><div className="panel-kicker">{isRetailDataset?"REVENUE OVER TIME":(primaryMetricLabel+" OVER TIME").toUpperCase()}</div><h2>{isRetailDataset?"Sales performance":"Measure trend"}</h2><p>Track how {isRetailDataset?"sales":primaryMetricLabel} changes across the selected period.</p></div><div className="panel-actions"><select value={metric} onChange={e=>setMetric(e.target.value)}><option>Sales</option><option>Orders</option></select><button className="dots">···</button></div></div>
