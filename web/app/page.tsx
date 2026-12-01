@@ -191,7 +191,7 @@ export default function Home() {
       metricLabel:metric||"Record count",
       groupLabel:dimension||"Group",
       dateAccessor:(row:any)=>row.date,
-      valueAccessor:(row:any)=>metric&&row.raw?row.raw[metric]:row.sales,
+      valueAccessor:(row:any)=>metric==="Record count"?1:metric&&row.raw?row.raw[metric]:row.sales,
       groupAccessor:(row:any)=>dimension&&row.raw?row.raw[dimension]:row.category
     });
   },[rows,category,statusFilter,search,datasetProfile]);
