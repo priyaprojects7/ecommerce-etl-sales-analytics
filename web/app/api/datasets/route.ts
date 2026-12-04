@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     if (!workspaceId) return NextResponse.json({ dataset: null });
     const sql = getDb();
     const requestedVersion = Number(new URL(request.url).searchParams.get("version") || 0);
-    const rows = (await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
+    const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
         d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
         v.id AS version_id, v.version_number, v.row_count AS version_row_count,
         v.schema_snapshot AS version_schema_snapshot, v.quality_report AS version_quality_report,
@@ -51,9 +51,10 @@ export async function GET(request: NextRequest) {
       INNER JOIN pulse_dataset_version_data data ON data.dataset_version_id = v.id
       WHERE d.workspace_id = ${workspaceId} AND d.status = 'active'
       ORDER BY d.updated_at DESC
-      LIMIT 1`) as any[];
-    if (!rows.length) return NextResponse.json({ dataset: null });
-    const row: any = rows[0];
+      LIMIT 1`;
+    const datasetRows = rows as any[];
+    if (!datasetRows.length) return NextResponse.json({ dataset: null });
+    const row: any = datasetRows[0];
     const versions = await sql`SELECT version_number, row_count, content_hash, created_at
       FROM pulse_dataset_versions WHERE dataset_id = ${row.dataset_id}
       ORDER BY version_number DESC LIMIT 50`;
