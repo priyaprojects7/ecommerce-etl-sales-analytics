@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     if (!workspaceId) return NextResponse.json({ dataset: null });
     const sql = getDb();
     const requestedVersion = Number(new URL(request.url).searchParams.get("version") || 0);
-    const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
+    const rows = (await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
         d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
         v.id AS version_id, v.version_number, v.row_count AS version_row_count,
         v.schema_snapshot AS version_schema_snapshot, v.quality_report AS version_quality_report,
