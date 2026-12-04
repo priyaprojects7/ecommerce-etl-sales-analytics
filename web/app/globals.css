@@ -49,3 +49,6 @@
 @media(max-width:620px){.top-popover{right:-5px;width:min(280px,calc(100vw - 24px))}.searchbox{display:none}}
 
 .account-menu-note{padding:9px 8px 11px;color:#858b9d;font-size:10px;line-height:1.5}
+
+/* PULSE voice dictation controls */
+.composer-actions{display:flex;align-items:center;gap:7px}.composer-actions .voice-btn{height:29px;width:31px;border:1px solid #464b60;border-radius:8px;background:#24283a;color:#b9b2e8;display:grid;place-items:center}.composer-actions .voice-btn:hover{border-color:#9284e5;color:#d7d0ff}.composer-actions .voice-btn.listening{background:#472735;border-color:#d36a85;color:#ff9ab0;animation:voicePulse 1.2s ease-in-out infinite alternate}.voice-error{font-size:10px;line-height:1.4;color:#ff9eae;padding:3px 1px 7px}.chat-composer .composer-bottom button:disabled{opacity:.4;cursor:not-allowed}@keyframes voicePulse{to{box-shadow:0 0 0 4px #d36a8522}}
