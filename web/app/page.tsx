@@ -148,21 +148,43 @@ export default function Home() {
     const userId=authSession?.user?.id;
     if(!userId){setChatHistory([]);setSavedAnalyses([]);setChatHistoryLoaded(false);return;}
     let cancelled=false;
+    let localMessages:any[]=[];
     try {
       const saved=localStorage.getItem("pulse-chat-history-v1:"+userId);
-      setChatHistory(saved?JSON.parse(saved):[]);
-    } catch { setChatHistory([]); }
-    fetch("/api/analysis/snapshots",{credentials:"same-origin"})
-      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load saved analyses.");return data;})
-      .then(data=>{if(!cancelled)setSavedAnalyses(Array.isArray(data.snapshots)?data.snapshots:[]);})
-      .catch(()=>{if(!cancelled){setSavedAnalyses([]);setNotice("Saved analysis memory could not be loaded from your account. Refresh the page to retry.");}})
-      .finally(()=>{if(!cancelled)setChatHistoryLoaded(true);});
+      localMessages=saved?JSON.parse(saved):[];
+    } catch { localMessages=[]; }
+    Promise.all([
+      fetch("/api/analysis/snapshots",{credentials:"same-origin"}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not load saved analyses.");return data;}),
+      fetch("/api/chat/history",{credentials:"same-origin"}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not restore conversations.");return data;}).catch(()=>({messages:localMessages}))
+    ]).then(([snapshots,history])=>{
+      if(cancelled)return;
+      setSavedAnalyses(Array.isArray(snapshots.snapshots)?snapshots.snapshots:[]);
+      const merged=new Map<string,any>();
+      [...localMessages,...(Array.isArray(history.messages)?history.messages:[])].forEach((m:any)=>merged.set(String(m.id),m));
+      setChatHistory([...merged.values()].sort((a,b)=>new Date(a.createdAt).getTime()-new Date(b.createdAt).getTime()).slice(-200));
+    }).catch(error=>{
+      if(!cancelled){setSavedAnalyses([]);setChatHistory(localMessages);setNotice(error.message||"Saved account data could not be loaded. Refresh to retry.");}
+    }).finally(()=>{if(!cancelled)setChatHistoryLoaded(true);});
+    fetch("/api/datasets",{credentials:"same-origin"})
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Could not restore your dataset.");return data;})
+      .then(data=>{
+        if(cancelled||!data.dataset||!Array.isArray(data.dataset.records)||!data.dataset.records.length)return;
+        const restored=data.dataset;
+        const restoredProfile=profileDataset(restored.records,restored.fileName||restored.name);
+        const restoredRows=restored.records.map((row:any,i:number)=>normalizeRow(row,i,restoredProfile.metric)).filter(Boolean) as Order[];
+        if(!restoredRows.length)return;
+        restoredProfile.rowCount=restoredRows.length;
+        setDatasetProfile(restoredProfile);setRows(restoredRows);setDataset(restored.name||restored.fileName||"Saved dataset");
+        setNotice("Restored "+restoredRows.length.toLocaleString()+" records from saved dataset version "+restored.version+".");
+      })
+      .catch(error=>{if(!cancelled)setNotice(error.message||"Your saved dataset could not be restored.");});
     return ()=>{cancelled=true;};
   },[authSession?.user?.id]);
   useEffect(()=>{
     const userId=authSession?.user?.id;
     if(chatHistoryLoaded&&userId){
       try { localStorage.setItem("pulse-chat-history-v1:"+userId,JSON.stringify(chatHistory)); } catch {}
+      fetch("/api/chat/history",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:chatHistory.slice(-200)})}).catch(()=>{});
     }
   },[chatHistory,chatHistoryLoaded,authSession?.user?.id]);
   useEffect(()=>{
@@ -260,11 +282,14 @@ export default function Home() {
       const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure)).filter(Boolean) as Order[];
       if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
       profile.rowCount=normalized.length;
+      const persistResponse=await fetch("/api/datasets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:file.name,fileName:file.name,contentType:file.type||"application/octet-stream",records:raw,profile})});
+      const persistData=await persistResponse.json();
+      if(!persistResponse.ok) throw new Error(persistData.error||"The dataset could not be saved to your PULSE account.");
       setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
       const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
-      setNotice("Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
+      setNotice("Saved dataset version "+persistData.version+" to your PULSE account. Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
     } catch(e:any) {setNotice(e.message||"Could not read this file.");}
   }
 
@@ -570,7 +595,7 @@ export default function Home() {
           <div ref={chatEndRef}/>
         </div>
         <div className="chat-composer"><textarea value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();askPulse();}}} placeholder="Ask anything about your dataset..." rows={2}/>{voiceError&&<div className="voice-error">{voiceError}</div>}<div className="composer-bottom"><span>{voiceListening?"Listening… Speak now":"Enter to send · Shift + Enter for a new line"}</span><div className="composer-actions"><button className={"voice-btn"+(voiceListening?" listening":"")} type="button" title={voiceListening?"Stop voice input":"Use voice input"} aria-label={voiceListening?"Stop voice input":"Use voice input"} onClick={toggleVoiceInput}>{voiceListening?<MicOff size={15}/>:<Mic size={15}/>}</button><button disabled={!chatInput.trim()||chatBusy} onClick={()=>askPulse()}><Send size={15}/></button></div></div></div>
-        <div className="chat-footer"><History size={12}/> Conversations are saved in this browser for later reference.</div>
+        <div className="chat-footer"><History size={12}/> Conversations are saved to your PULSE account across devices.</div>
       </aside>
     </div>}
 
