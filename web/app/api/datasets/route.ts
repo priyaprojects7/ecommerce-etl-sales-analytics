@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
     const workspaceId = await getUserWorkspace(session.user.id);
     if (!workspaceId) return NextResponse.json({ dataset: null });
     const sql = getDb();
+    const requestedVersion = Number(new URL(request.url).searchParams.get("version") || 0);
     const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
         d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
         v.id AS version_id, v.version_number, v.created_at AS version_created_at,
@@ -31,7 +32,8 @@ export async function GET(request: NextRequest) {
       FROM pulse_datasets d
       INNER JOIN LATERAL (
         SELECT id, version_number, created_at FROM pulse_dataset_versions
-        WHERE dataset_id = d.id ORDER BY version_number DESC LIMIT 1
+        WHERE dataset_id = d.id AND (${requestedVersion} <= 0 OR version_number = ${requestedVersion})
+        ORDER BY version_number DESC LIMIT 1
       ) v ON true
       INNER JOIN pulse_dataset_version_data data ON data.dataset_version_id = v.id
       WHERE d.workspace_id = ${workspaceId} AND d.status = 'active'
@@ -39,12 +41,16 @@ export async function GET(request: NextRequest) {
       LIMIT 1`;
     if (!rows.length) return NextResponse.json({ dataset: null });
     const row: any = rows[0];
+    const versions = await sql`SELECT version_number, row_count, content_hash, created_at
+      FROM pulse_dataset_versions WHERE dataset_id = ${row.dataset_id}
+      ORDER BY version_number DESC LIMIT 50`;
     return NextResponse.json({ dataset: {
       id: row.dataset_id, name: row.name, fileName: row.original_file_name,
       rowCount: Number(row.row_count), columns: row.column_names || [],
       profile: row.profile || {}, qualityReport: row.quality_report || {},
       versionId: row.version_id, version: Number(row.version_number),
-      savedAt: row.version_created_at, records: row.records || []
+      savedAt: row.version_created_at, records: row.records || [],
+      versions: (versions as any[]).map(v=>({version:Number(v.version_number),rowCount:Number(v.row_count),contentHash:v.content_hash,createdAt:v.created_at}))
     } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load your saved dataset." }, { status: 500 });
