@@ -91,3 +91,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to save your conversation." }, { status: 500 });
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.user) return NextResponse.json({ error: "Please sign in to clear your conversation." }, { status: 401 });
+    const workspaceId = await getUserWorkspace(session.user.id, session.user.name);
+    if (!workspaceId) return NextResponse.json({ deleted: 0 });
+    const sql = getDb();
+    const result = await sql`DELETE FROM pulse_chat_messages
+      WHERE workspace_id = ${workspaceId} AND user_id = ${session.user.id}
+      RETURNING id`;
+    return NextResponse.json({ deleted: result.length });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to clear your conversation." }, { status: 500 });
+  }
+}
