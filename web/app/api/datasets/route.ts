@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
       INNER JOIN pulse_dataset_version_data data ON data.dataset_version_id = v.id
       WHERE d.workspace_id = ${workspaceId} AND d.status = 'active'
       ORDER BY d.updated_at DESC
-      LIMIT 1`;
+      LIMIT 1`) as any[];
     if (!rows.length) return NextResponse.json({ dataset: null });
     const row: any = rows[0];
     const versions = await sql`SELECT version_number, row_count, content_hash, created_at
