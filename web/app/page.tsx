@@ -355,6 +355,21 @@ export default function Home() {
     };
   },[filtered,datasetProfile]);
 
+  async function clearChatHistory() {
+    if(!confirm("Clear your saved PULSE conversation from this account and this browser?"))return;
+    try {
+      const response=await fetch("/api/chat/history",{method:"DELETE",credentials:"same-origin"});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"Could not clear conversation history.");
+      setChatHistory([]);
+      const userId=authSession?.user?.id;
+      if(userId){try{localStorage.removeItem("pulse-chat-history-v1:"+userId);}catch{}}
+      setNotice("Conversation history cleared from your PULSE account.");
+    } catch(error:any) {
+      setNotice(error.message||"Could not clear conversation history.");
+    }
+  }
+
   async function askPulse(question?:string) {
     const q=(question??chatInput).trim(); if(!q||chatBusy) return;
     const previousUser=[...chatHistory].reverse().find(m=>m.role==="user");
@@ -605,7 +620,7 @@ export default function Home() {
     {chatOpen&&<div className="chat-overlay">
       <div className="chat-backdrop" onClick={()=>setChatOpen(false)}></div>
       <aside className="chat-drawer">
-        <div className="chat-header"><div className="chat-brand"><div className="chat-brand-icon"><Bot size={18}/></div><div><b>Ask PULSE</b><small>AI data analyst · {dataset}</small></div></div><div className="chat-header-actions"><button title="Clear chat history" onClick={()=>{if(confirm("Clear all saved PULSE conversations from this browser?")){setChatHistory([]);}}}><Trash2 size={16}/></button><button onClick={()=>setChatOpen(false)}><X size={18}/></button></div></div>
+        <div className="chat-header"><div className="chat-brand"><div className="chat-brand-icon"><Bot size={18}/></div><div><b>Ask PULSE</b><small>AI data analyst · {dataset}</small></div></div><div className="chat-header-actions"><button title="Clear chat history" onClick={clearChatHistory}><Trash2 size={16}/></button><button onClick={()=>setChatOpen(false)}><X size={18}/></button></div></div>
         <div className="chat-context"><Sparkles size={14}/> Answers use detected fields and your current dataset filters.</div>
         <section style={{padding:"12px 18px",borderBottom:"1px solid #303342"}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
