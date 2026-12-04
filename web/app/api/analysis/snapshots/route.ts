@@ -65,6 +65,32 @@ export async function POST(request: NextRequest) {
     const workspaceId = await getUserWorkspace(session.user.id);
     if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh the page and try again." }, { status: 409 });
     const sql = getDb();
+    const existingRows = await sql`SELECT id, title, question, filters, query_plan, result_summary, evidence, created_at
+      FROM pulse_analysis_snapshots
+      WHERE workspace_id = ${workspaceId}
+        AND created_by = ${session.user.id}
+        AND title = ${title}
+        AND filters = ${JSON.stringify(filters)}::jsonb
+        AND query_plan = ${JSON.stringify({ semanticModel })}::jsonb
+        AND result_summary = ${JSON.stringify(summary)}::jsonb
+        AND evidence = ${JSON.stringify({ dataset, profile })}::jsonb
+        AND created_at > NOW() - INTERVAL '2 minutes'
+      ORDER BY created_at DESC
+      LIMIT 1`;
+    if (existingRows.length) {
+      const row: any = existingRows[0];
+      return NextResponse.json({ duplicate: true, snapshot: {
+        id: row.id,
+        title: row.title,
+        question: row.question,
+        dataset: row.evidence?.dataset || dataset,
+        savedAt: row.created_at,
+        filters: row.filters || {},
+        semanticModel: row.query_plan?.semanticModel || null,
+        profile: row.evidence?.profile || {},
+        summary: row.result_summary || {}
+      } });
+    }
     const rows = await sql`INSERT INTO pulse_analysis_snapshots
       (workspace_id, title, question, filters, query_plan, result_summary, evidence, created_by)
       VALUES (
