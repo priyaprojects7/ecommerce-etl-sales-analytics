@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
         AND evidence = ${JSON.stringify({ dataset, profile })}::jsonb
         AND created_at > NOW() - INTERVAL '2 minutes'
       ORDER BY created_at DESC
-      LIMIT 1`;
+      LIMIT 1`) as any[];
     if (existingRows.length) {
       const row: any = existingRows[0];
       return NextResponse.json({ duplicate: true, snapshot: {
