@@ -292,7 +292,7 @@ export default function Home() {
       if(!persistResponse.ok) throw new Error(persistData.error||"The dataset could not be saved to your PULSE account.");
       setDatasetProfile(profile);
       setRows(normalized);setDataset(file.name);setDatasetVersion(Number(persistData.version)||null);
-      setDatasetVersions(prev=>[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(persistData.version))].slice(0,50));
+      setDatasetVersions(prev=>dataset===file.name?[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(persistData.version))].slice(0,50):[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()}]);
       setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
       const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
