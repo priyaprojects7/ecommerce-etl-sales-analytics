@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     const workspaceId = await getUserWorkspace(session.user.id);
     if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh the page and try again." }, { status: 409 });
     const sql = getDb();
-    const existingRows = await sql`SELECT id, title, question, filters, query_plan, result_summary, evidence, created_at
+    const existingRows = (await sql`SELECT id, title, question, filters, query_plan, result_summary, evidence, created_at
       FROM pulse_analysis_snapshots
       WHERE workspace_id = ${workspaceId}
         AND created_by = ${session.user.id}
