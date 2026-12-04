@@ -3,6 +3,8 @@
 -- Dataset rows are stored as JSONB in Neon for the initial implementation.
 -- API upload limit is enforced to keep requests within serverless payload limits.
 
+CREATE UNIQUE INDEX IF NOT EXISTS pulse_datasets_workspace_name_uidx ON pulse_datasets(workspace_id, name);
+
 CREATE TABLE IF NOT EXISTS pulse_dataset_version_data (
   dataset_version_id UUID PRIMARY KEY REFERENCES pulse_dataset_versions(id) ON DELETE CASCADE,
   records JSONB NOT NULL DEFAULT '[]'::jsonb,
