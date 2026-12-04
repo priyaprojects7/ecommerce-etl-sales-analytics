@@ -62,7 +62,7 @@ This local key is used by the developer's local server. It is not required by pe
 
 ## Authentication and database setup (platform owner)
 
-PULSE uses Better Auth with Neon PostgreSQL for email/password accounts and private workspaces. The authentication tables live in the separate `pulse_auth` schema. The app creates one private workspace for each signed-in user. Uploaded datasets and saved analysis snapshots are not yet persisted server-side.
+PULSE uses Better Auth with Neon PostgreSQL for email/password accounts and private workspaces. The authentication tables live in the separate `pulse_auth` schema. The app creates one private workspace for each signed-in user. Saved analysis snapshot metadata is persisted in Neon. Uploaded source files and their complete rows are still processed in the browser and are not yet persisted server-side.
 
 1. Create a Neon project and database.
 2. Run `web/db/migrations/0001_initial_schema.sql` if it has not already been applied.
@@ -70,6 +70,7 @@ PULSE uses Better Auth with Neon PostgreSQL for email/password accounts and priv
 4. In Vercel, set `DATABASE_URL`, `BETTER_AUTH_URL=https://ecommerce-etl-sales-analytics.vercel.app`, and a unique `BETTER_AUTH_SECRET` generated with `openssl rand -base64 32`. Keep all three server-side.
 5. Redeploy the `product-redesign` branch.
 6. Check `/api/db/health`, then test account creation, sign-in, sign-out and `/api/workspace`.
+7. Test saving, listing and deleting an analysis snapshot while signed in. Snapshot metadata is stored in Neon; uploaded source rows are not.
 
 Email verification is disabled in this first release because no production email sender has been configured. Add a verified email delivery provider and password-reset flow before treating accounts as production-ready.
 
@@ -81,7 +82,7 @@ Email verification is disabled in this first release because no production email
 - Authentication: Better Auth with email/password and database-backed sessions.
 - Workspace isolation: one owner workspace per account, with membership records.
 - Existing ETL pipeline: Python, Streamlit and DuckDB.
-- Next work: server-side dataset storage, persistent analysis memory, multi-file relationships, governed metric definitions and scheduled monitoring.
+- Next work: server-side dataset storage and versioning, multi-file relationships and join validation, governed metric definitions, cross-device chat history, verified email delivery and password reset, and scheduled monitoring.
 
 ## Quality checks
 
