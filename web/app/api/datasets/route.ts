@@ -6,14 +6,26 @@ import { getDb } from "../../../lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function getUserWorkspace(userId: string) {
+async function getUserWorkspace(userId: string, userName?: string) {
   const sql = getDb();
   const rows = await sql`SELECT w.id FROM pulse_workspaces w
     INNER JOIN pulse_workspace_memberships m ON m.workspace_id = w.id
     WHERE m.user_id = ${userId}
     ORDER BY CASE WHEN m.role = 'owner' THEN 0 ELSE 1 END, w.created_at ASC
     LIMIT 1`;
-  return rows[0]?.id as string | undefined;
+  if (rows[0]?.id) return rows[0].id as string;
+  const workspaceName = (userName || "My") + "'s Workspace";
+  const created = await sql`INSERT INTO pulse_workspaces (name, owner_user_id)
+    VALUES (${workspaceName}, ${userId})
+    ON CONFLICT (owner_user_id) WHERE owner_user_id IS NOT NULL
+    DO UPDATE SET updated_at = now()
+    RETURNING id`;
+  const workspaceId = created[0]?.id as string | undefined;
+  if (!workspaceId) return undefined;
+  await sql`INSERT INTO pulse_workspace_memberships (workspace_id, user_id, role)
+    VALUES (${workspaceId}, ${userId}, 'owner')
+    ON CONFLICT (workspace_id, user_id) DO NOTHING`;
+  return workspaceId;
 }
 
 export async function GET(request: NextRequest) {
@@ -21,7 +33,7 @@ export async function GET(request: NextRequest) {
     if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session?.user) return NextResponse.json({ error: "Please sign in to access saved datasets." }, { status: 401 });
-    const workspaceId = await getUserWorkspace(session.user.id);
+    const workspaceId = await getUserWorkspace(session.user.id, session.user.name);
     if (!workspaceId) return NextResponse.json({ dataset: null });
     const sql = getDb();
     const requestedVersion = Number(new URL(request.url).searchParams.get("version") || 0);
