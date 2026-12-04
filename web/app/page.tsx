@@ -13,7 +13,7 @@ import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays, LogOut,
   ChevronDown, ChevronRight, CircleHelp, Command, Download, FileSpreadsheet, Filter,
   LayoutDashboard, LifeBuoy, Menu, Package, PanelLeftClose, Plus, Search, Settings2,
-  ShoppingBag, Sparkles, Target, TrendingUp, Upload, Users, Wallet, X, Zap, Bot, Send, MessageSquareText, History, Trash2, Bookmark, ChevronUp, PanelRightClose
+  ShoppingBag, Sparkles, Target, TrendingUp, Upload, Users, Wallet, X, Zap, Bot, Send, MessageSquareText, History, Trash2, Bookmark, ChevronUp, PanelRightClose, Mic, MicOff
 } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie,
@@ -131,11 +131,16 @@ export default function Home() {
   const [chatHistory,setChatHistory] = useState<any[]>([]);
   const [chatHistoryLoaded,setChatHistoryLoaded] = useState(false);
   const [savedAnalyses,setSavedAnalyses] = useState<any[]>([]);
+  const [showAllSavedAnalyses,setShowAllSavedAnalyses] = useState(false);
+  const [savingAnalysis,setSavingAnalysis] = useState(false);
+  const [voiceListening,setVoiceListening] = useState(false);
+  const [voiceError,setVoiceError] = useState("");
   const [chatChart,setChatChart] = useState<any>(null);
   const [whatIf,setWhatIf] = useState(8);
   const [metric,setMetric] = useState("Sales");
   const fileRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const speechRecognitionRef = useRef<any>(null);
   useEffect(()=>{
     const userId=authSession?.user?.id;
     if(!userId){setChatHistory([]);setSavedAnalyses([]);setChatHistoryLoaded(false);return;}
@@ -359,8 +364,10 @@ export default function Home() {
   }
 
   async function saveAnalysisSnapshot() {
+    if(savingAnalysis) return;
+    setSavingAnalysis(true);
     const snapshot = {
-      title: dataset || "Saved analysis",
+      title: [dataset, range, category].filter(Boolean).join(" · ").slice(0,240),
       question: "Dashboard overview",
       dataset,
       savedAt: new Date().toISOString(),
@@ -380,10 +387,48 @@ export default function Home() {
       const response = await fetch("/api/analysis/snapshots",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot)});
       const data = await response.json();
       if(!response.ok) throw new Error(data.error || "Could not save this analysis.");
-      setSavedAnalyses(prev => [data.snapshot,...prev].slice(0,50));
-      setNotice("Analysis saved to your PULSE account. You can access it after signing in on another device.");
+      setSavedAnalyses(prev => [data.snapshot,...prev.filter(item=>item.id!==data.snapshot.id)].slice(0,50));
+      setNotice(data.duplicate ? "This analysis was already saved moments ago. Kept the existing snapshot." : "Analysis saved to your PULSE account. You can access it after signing in on another device.");
     } catch(error:any) {
       setNotice(error.message || "Could not save this analysis to your account.");
+    } finally {
+      setSavingAnalysis(false);
+    }
+  }
+
+  function toggleVoiceInput() {
+    if(voiceListening) {
+      speechRecognitionRef.current?.stop();
+      setVoiceListening(false);
+      return;
+    }
+    const SpeechRecognition=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition;
+    if(!SpeechRecognition) {
+      setVoiceError("Voice input is not supported in this browser. Try the latest Chrome or Edge.");
+      return;
+    }
+    try {
+      setVoiceError("");
+      const recognition=new SpeechRecognition();
+      recognition.lang="en-US";
+      recognition.continuous=false;
+      recognition.interimResults=true;
+      recognition.onstart=()=>setVoiceListening(true);
+      recognition.onresult=(event:any)=>{
+        let transcript="";
+        for(let i=event.resultIndex;i<event.results.length;i++) transcript+=event.results[i][0].transcript;
+        if(transcript.trim()) setChatInput(prev=>(prev.trim()?prev.trim()+" ":"")+transcript.trim());
+      };
+      recognition.onerror=(event:any)=>{
+        setVoiceError(event.error==="not-allowed"?"Allow microphone access in your browser to use voice input.":event.error==="no-speech"?"No speech was detected. Try again.":"Voice input stopped. Please try again.");
+        setVoiceListening(false);
+      };
+      recognition.onend=()=>setVoiceListening(false);
+      speechRecognitionRef.current=recognition;
+      recognition.start();
+    } catch {
+      setVoiceListening(false);
+      setVoiceError("Could not start the microphone. Check browser permissions and try again.");
     }
   }
 
@@ -431,7 +476,7 @@ export default function Home() {
       <div className="content">
         <div className="page-heading">
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>Start with the overview, check the data quality, then explore trends or ask PULSE a question.</p></div>
-          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot}><Bookmark size={15}/> Save analysis</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
+          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         {notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss notification"><X size={14}/></button></div>}
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
@@ -508,10 +553,11 @@ export default function Home() {
             <b style={{fontSize:12}}>Saved analysis memory</b><span style={{fontSize:10,color:"#9298aa"}}>{savedAnalyses.length} saved</span>
           </div>
           {savedAnalyses.length===0?<p style={{fontSize:11,color:"#9298aa",margin:"7px 0 0"}}>Save an analysis from the dashboard to keep its summary in your account, even after clearing this chat.</p>:<div style={{display:"grid",gap:7,marginTop:9}}>
-            {savedAnalyses.slice(0,5).map((item:any)=><div key={item.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"8px 9px",border:"1px solid #303342",borderRadius:9}}>
-              <div style={{minWidth:0}}><b style={{display:"block",fontSize:11,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.title||item.dataset||"Saved analysis"}</b><small style={{display:"block",fontSize:10,color:"#9298aa"}}>{item.summary?.records??"—"} records · {item.savedAt?new Date(item.savedAt).toLocaleDateString():"Saved"}</small></div>
+            {(showAllSavedAnalyses?savedAnalyses:savedAnalyses.slice(0,5)).map((item:any)=><div key={item.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"8px 9px",border:"1px solid #303342",borderRadius:9}}>
+              <div style={{minWidth:0}}><b style={{display:"block",fontSize:11,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.title||item.dataset||"Saved analysis"}</b><small style={{display:"block",fontSize:10,color:"#9298aa"}}>{item.summary?.records??"—"} records · {item.savedAt?new Date(item.savedAt).toLocaleDateString():"Saved"} · {item.summary?.metricTotal!=null?Number(item.summary.metricTotal).toLocaleString(undefined,{maximumFractionDigits:2})+" total":""}</small></div>
               <button title="Delete saved analysis" aria-label="Delete saved analysis" onClick={()=>deleteAnalysisSnapshot(item.id)} style={{background:"transparent",border:0,color:"#aab0c0",cursor:"pointer",padding:5}}><Trash2 size={14}/></button>
             </div>)}
+            {savedAnalyses.length>5&&<button className="text-btn" onClick={()=>setShowAllSavedAnalyses(v=>!v)} style={{justifySelf:"start"}}>{showAllSavedAnalyses?"Show fewer":"Show all "+savedAnalyses.length+" saved analyses"}</button>}
           </div>}
         </section>
         <div className="chat-messages">
@@ -520,7 +566,7 @@ export default function Home() {
           {chatBusy&&<div className="chat-message assistant"><div className="message-avatar"><Bot size={15}/></div><div className="typing"><i/><i/><i/></div></div>}
           <div ref={chatEndRef}/>
         </div>
-        <div className="chat-composer"><textarea value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();askPulse();}}} placeholder="Ask anything about your dataset..." rows={2}/><div className="composer-bottom"><span>Enter to send · Shift + Enter for a new line</span><button disabled={!chatInput.trim()||chatBusy} onClick={()=>askPulse()}><Send size={15}/></button></div></div>
+        <div className="chat-composer"><textarea value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();askPulse();}}} placeholder="Ask anything about your dataset..." rows={2}/>{voiceError&&<div className="voice-error">{voiceError}</div>}<div className="composer-bottom"><span>{voiceListening?"Listening… Speak now":"Enter to send · Shift + Enter for a new line"}</span><div className="composer-actions"><button className={"voice-btn"+(voiceListening?" listening":"")} type="button" title={voiceListening?"Stop voice input":"Use voice input"} aria-label={voiceListening?"Stop voice input":"Use voice input"} onClick={toggleVoiceInput}>{voiceListening?<MicOff size={15}/>:<Mic size={15}/>}</button><button disabled={!chatInput.trim()||chatBusy} onClick={()=>askPulse()}><Send size={15}/></button></div></div></div>
         <div className="chat-footer"><History size={12}/> Conversations are saved in this browser for later reference.</div>
       </aside>
     </div>}
