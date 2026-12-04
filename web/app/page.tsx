@@ -142,6 +142,9 @@ export default function Home() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const speechRecognitionRef = useRef<any>(null);
   useEffect(()=>{
+    if(!chatOpen&&voiceListening){speechRecognitionRef.current?.stop();setVoiceListening(false);}
+  },[chatOpen,voiceListening]);
+  useEffect(()=>{
     const userId=authSession?.user?.id;
     if(!userId){setChatHistory([]);setSavedAnalyses([]);setChatHistoryLoaded(false);return;}
     let cancelled=false;
@@ -416,7 +419,7 @@ export default function Home() {
       recognition.onstart=()=>setVoiceListening(true);
       recognition.onresult=(event:any)=>{
         let transcript="";
-        for(let i=event.resultIndex;i<event.results.length;i++) transcript+=event.results[i][0].transcript;
+        for(let i=event.resultIndex;i<event.results.length;i++) if(event.results[i].isFinal) transcript+=event.results[i][0].transcript;
         if(transcript.trim()) setChatInput(prev=>(prev.trim()?prev.trim()+" ":"")+transcript.trim());
       };
       recognition.onerror=(event:any)=>{
