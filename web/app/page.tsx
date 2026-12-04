@@ -113,6 +113,9 @@ export default function Home() {
   const [workspaceName,setWorkspaceName] = useState("Private workspace");
   const [rows,setRows] = useState<Order[]>(demo);
   const [dataset,setDataset] = useState("Demo commerce dataset");
+  const [datasetVersions,setDatasetVersions] = useState<any[]>([]);
+  const [datasetVersion,setDatasetVersion] = useState<number|null>(null);
+  const [restoringVersion,setRestoringVersion] = useState(false);
   const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dimensionColumns:["category","product"],headers:["sales","date","category","product"],dateColumn:"date",rowCount:demo.length});
   const semanticModel = useMemo(()=>buildSemanticModel(datasetProfile),[datasetProfile]);
   const [active,setActive] = useState("Overview");
@@ -175,6 +178,8 @@ export default function Home() {
         if(!restoredRows.length)return;
         restoredProfile.rowCount=restoredRows.length;
         setDatasetProfile(restoredProfile);setRows(restoredRows);setDataset(restored.name||restored.fileName||"Saved dataset");
+        setDatasetVersions(Array.isArray(restored.versions)?restored.versions:[]);
+        setDatasetVersion(Number(restored.version)||null);
         setNotice("Restored "+restoredRows.length.toLocaleString()+" records from saved dataset version "+restored.version+".");
       })
       .catch(error=>{if(!cancelled)setNotice(error.message||"Your saved dataset could not be restored.");});
@@ -286,7 +291,9 @@ export default function Home() {
       const persistData=await persistResponse.json();
       if(!persistResponse.ok) throw new Error(persistData.error||"The dataset could not be saved to your PULSE account.");
       setDatasetProfile(profile);
-      setRows(normalized);setDataset(file.name);setRange("All time");setCategory("All categories");setSearch("");
+      setRows(normalized);setDataset(file.name);setDatasetVersion(Number(persistData.version)||null);
+      setDatasetVersions(prev=>[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(persistData.version))].slice(0,50));
+      setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
       const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
       setNotice("Saved dataset version "+persistData.version+" to your PULSE account. Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
@@ -370,6 +377,30 @@ export default function Home() {
     } catch(e:any) {
       setChatHistory(prev=>[...prev,{id:Date.now()+2,role:"assistant",content:e.message||"Something went wrong.",createdAt:new Date().toISOString()}]);
     } finally {setChatBusy(false);}
+  }
+
+  async function restoreDatasetVersion(version:number) {
+    if(!version||restoringVersion)return;
+    setRestoringVersion(true);
+    try {
+      const response=await fetch("/api/datasets?version="+encodeURIComponent(String(version)),{credentials:"same-origin"});
+      const data=await response.json();
+      if(!response.ok||!data.dataset)throw new Error(data.error||"That dataset version could not be restored.");
+      const saved=data.dataset;
+      const profile=profileDataset(saved.records,saved.fileName||saved.name);
+      const restoredRows=saved.records.map((row:any,i:number)=>normalizeRow(row,i,profile.metric)).filter(Boolean) as Order[];
+      if(!restoredRows.length)throw new Error("This saved dataset version has no readable rows.");
+      profile.rowCount=restoredRows.length;
+      setDatasetProfile(profile);setRows(restoredRows);setDataset(saved.name||saved.fileName||"Saved dataset");
+      setDatasetVersions(Array.isArray(saved.versions)?saved.versions:[]);
+      setDatasetVersion(Number(saved.version)||version);
+      setRange("All time");setCategory("All categories");setStatusFilter("All statuses");setSearch("");
+      setNotice("Restored dataset version "+saved.version+" with "+restoredRows.length.toLocaleString()+" records.");
+    } catch(error:any) {
+      setNotice(error.message||"Could not restore this dataset version.");
+    } finally {
+      setRestoringVersion(false);
+    }
   }
 
   function exportRows() {
@@ -504,7 +535,7 @@ export default function Home() {
       <div className="content">
         <div className="page-heading">
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>Start with the overview, check the data quality, then explore trends or ask PULSE a question.</p></div>
-          <div className="heading-actions"><button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
+          <div className="heading-actions">{datasetVersions.length>0&&<label className="dataset-version-picker">Version <select aria-label="Restore dataset version" value={datasetVersion??""} disabled={restoringVersion} onChange={e=>restoreDatasetVersion(Number(e.target.value))}>{datasetVersions.map(v=><option key={v.version} value={v.version}>v{v.version} · {Number(v.rowCount).toLocaleString()} rows</option>)}</select></label>}<button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         {notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss notification"><X size={14}/></button></div>}
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
