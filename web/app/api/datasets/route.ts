@@ -1,0 +1,113 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { auth } from "../../../lib/auth";
+import { getDb } from "../../../lib/db";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+async function getUserWorkspace(userId: string) {
+  const sql = getDb();
+  const rows = await sql`SELECT w.id FROM pulse_workspaces w
+    INNER JOIN pulse_workspace_memberships m ON m.workspace_id = w.id
+    WHERE m.user_id = ${userId}
+    ORDER BY CASE WHEN m.role = 'owner' THEN 0 ELSE 1 END, w.created_at ASC
+    LIMIT 1`;
+  return rows[0]?.id as string | undefined;
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.user) return NextResponse.json({ error: "Please sign in to access saved datasets." }, { status: 401 });
+    const workspaceId = await getUserWorkspace(session.user.id);
+    if (!workspaceId) return NextResponse.json({ dataset: null });
+    const sql = getDb();
+    const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
+        d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
+        v.id AS version_id, v.version_number, v.created_at AS version_created_at,
+        data.records
+      FROM pulse_datasets d
+      INNER JOIN LATERAL (
+        SELECT id, version_number, created_at FROM pulse_dataset_versions
+        WHERE dataset_id = d.id ORDER BY version_number DESC LIMIT 1
+      ) v ON true
+      INNER JOIN pulse_dataset_version_data data ON data.dataset_version_id = v.id
+      WHERE d.workspace_id = ${workspaceId} AND d.status = 'active'
+      ORDER BY d.updated_at DESC
+      LIMIT 1`;
+    if (!rows.length) return NextResponse.json({ dataset: null });
+    const row: any = rows[0];
+    return NextResponse.json({ dataset: {
+      id: row.dataset_id, name: row.name, fileName: row.original_file_name,
+      rowCount: Number(row.row_count), columns: row.column_names || [],
+      profile: row.profile || {}, qualityReport: row.quality_report || {},
+      versionId: row.version_id, version: Number(row.version_number),
+      savedAt: row.version_created_at, records: row.records || []
+    } });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load your saved dataset." }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.user) return NextResponse.json({ error: "Please sign in to save a dataset." }, { status: 401 });
+    const body = await request.json();
+    const name = String(body.name || body.fileName || "Uploaded dataset").trim().slice(0, 240);
+    const fileName = String(body.fileName || name).trim().slice(0, 240);
+    const records = Array.isArray(body.records) ? body.records : [];
+    const profile = body.profile && typeof body.profile === "object" ? body.profile : {};
+    const qualityReport = profile.quality && typeof profile.quality === "object" ? profile.quality : {};
+    const columns = Array.isArray(profile.headers) ? profile.headers.slice(0, 500) : Object.keys(records[0] || {}).slice(0, 500);
+    if (!records.length || records.length > 25000) return NextResponse.json({ error: "Upload between 1 and 25,000 data rows per dataset version." }, { status: 400 });
+    const serialized = JSON.stringify(records);
+    const bytes = Buffer.byteLength(serialized, "utf8");
+    if (bytes > 3500000) return NextResponse.json({ error: "This dataset is too large for the current database upload path (3.5 MB limit). Split the file into smaller uploads or use a dedicated object-storage integration." }, { status: 413 });
+    const workspaceId = await getUserWorkspace(session.user.id);
+    if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh and try again." }, { status: 409 });
+    const hash = createHash("sha256").update(serialized).digest("hex");
+    const sql = getDb();
+    const rows = await sql`WITH dataset AS (
+        INSERT INTO pulse_datasets
+          (workspace_id, name, source_type, original_file_name, content_type, row_count, column_names, profile, quality_report, status)
+        VALUES
+          (${workspaceId}, ${name}, 'upload', ${fileName}, ${String(body.contentType || "text/csv").slice(0,120)},
+           ${records.length}, ${JSON.stringify(columns)}::jsonb, ${JSON.stringify(profile)}::jsonb,
+           ${JSON.stringify(qualityReport)}::jsonb, 'active')
+        ON CONFLICT (workspace_id, name) DO UPDATE SET
+          original_file_name = EXCLUDED.original_file_name,
+          content_type = EXCLUDED.content_type,
+          row_count = EXCLUDED.row_count,
+          column_names = EXCLUDED.column_names,
+          profile = EXCLUDED.profile,
+          quality_report = EXCLUDED.quality_report,
+          status = 'active',
+          updated_at = now()
+        RETURNING id
+      ), version AS (
+        INSERT INTO pulse_dataset_versions
+          (dataset_id, version_number, content_hash, row_count, schema_snapshot, quality_report)
+        SELECT d.id,
+          COALESCE((SELECT MAX(v.version_number) FROM pulse_dataset_versions v WHERE v.dataset_id = d.id), 0) + 1,
+          ${hash}, ${records.length}, ${JSON.stringify({ columns, profile })}::jsonb,
+          ${JSON.stringify(qualityReport)}::jsonb
+        FROM dataset d
+        RETURNING id, dataset_id, version_number
+      ), stored AS (
+        INSERT INTO pulse_dataset_version_data (dataset_version_id, records, content_bytes)
+        SELECT v.id, ${serialized}::jsonb, ${bytes} FROM version v
+        RETURNING dataset_version_id
+      )
+      SELECT v.dataset_id, v.id AS version_id, v.version_number
+      FROM version v INNER JOIN stored s ON s.dataset_version_id = v.id`;
+    const saved: any = rows[0];
+    if (!saved) throw new Error("The dataset version could not be stored.");
+    return NextResponse.json({ saved: true, datasetId: saved.dataset_id, versionId: saved.version_id, version: Number(saved.version_number), rowCount: records.length, bytes }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to save this dataset." }, { status: 500 });
+  }
+}
