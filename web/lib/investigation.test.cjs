@@ -8,7 +8,7 @@ test("parses currency and accounting negatives", () => {
   assert.equal(parseMetric("not a number"), null);
 });
 
-test("quantifies the groups contributing to a period-over-period change", () => {
+test("quantifies group contributions to a period-over-period change", () => {
   const rows = [
     { date: new Date("2026-01-01T12:00:00Z"), category: "A", sales: 100 },
     { date: new Date("2026-01-01T12:00:00Z"), category: "B", sales: 100 },
@@ -24,7 +24,7 @@ test("quantifies the groups contributing to a period-over-period change", () => 
   assert.equal(result.drivers[1].contribution, -10);
 });
 
-test("returns null when either comparison window has no data", () => {
+test("returns null if one comparison window has no data", () => {
   const rows = [{ date: new Date("2026-01-30"), category: "A", sales: 100 }];
   assert.equal(buildChangeInvestigation(rows, { periodDays: 30 }), null);
 });

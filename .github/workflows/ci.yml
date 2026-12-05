@@ -2,12 +2,13 @@ name: Python CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, product-redesign]
   pull_request:
-    branches: [main]
+    branches: [main, product-redesign]
 
 jobs:
   test:
+    if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,3 +23,22 @@ jobs:
         run: ruff check .
       - name: Test
         run: pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm install
+      - name: Run analytics tests
+        run: npm test
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Build Next.js app
+        run: npm run build
