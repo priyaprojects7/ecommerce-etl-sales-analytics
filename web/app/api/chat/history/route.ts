@@ -103,7 +103,7 @@ export async function DELETE(request: NextRequest) {
     const result = await sql`DELETE FROM pulse_chat_messages
       WHERE workspace_id = ${workspaceId} AND user_id = ${session.user.id}
       RETURNING id`;
-    return NextResponse.json({ deleted: result.length });
+    return NextResponse.json({ deleted: (result as any[]).length });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to clear your conversation." }, { status: 500 });
   }
