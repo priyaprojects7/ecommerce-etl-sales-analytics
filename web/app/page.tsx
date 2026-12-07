@@ -455,6 +455,28 @@ export default function Home() {
     }
   }
 
+  async function deleteSavedDataset() {
+    if(!currentDatasetId || restoringVersion) return;
+    if(!confirm("Delete this dataset and all of its saved versions? This cannot be undone.")) return;
+    setRestoringVersion(true);
+    try {
+      const response=await fetch("/api/datasets?datasetId="+encodeURIComponent(currentDatasetId),{method:"DELETE",credentials:"same-origin"});
+      const data=await response.json();
+      if(!response.ok) throw new Error(data.error||"Could not delete this dataset.");
+      const refreshed=await fetch("/api/datasets?list=1",{credentials:"same-origin"});
+      const library=await refreshed.json();
+      const next=Array.isArray(library.datasets)?library.datasets:[];
+      setSavedDatasets(next);
+      if(next.length) { setRestoringVersion(false); await restoreSavedDataset(next[0].id); }
+      else {
+        setRows(demo);setDataset("Demo commerce dataset");setCurrentDatasetId(null);setDatasetVersion(null);setDatasetVersions([]);
+        setDatasetProfile({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dimensionColumns:["category","product"],headers:["sales","date","category","product"],dateColumn:"date",rowCount:demo.length});
+      }
+      setNotice("Dataset deleted from your PULSE workspace.");
+    } catch(error:any) { setNotice(error.message||"Could not delete this dataset."); }
+    finally { setRestoringVersion(false); }
+  }
+
   async function restoreSavedDataset(datasetId:string) {
     if(!datasetId||restoringVersion||datasetId===currentDatasetId)return;
     setRestoringVersion(true);
@@ -611,7 +633,7 @@ export default function Home() {
       <div className="content">
         <div className="page-heading">
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>Start with the overview, check the data quality, then explore trends or ask PULSE a question.</p></div>
-          <div className="heading-actions">{savedDatasets.length>0&&<label className="dataset-version-picker">Dataset <select aria-label="Switch saved dataset" value={currentDatasetId||""} disabled={restoringVersion} onChange={e=>restoreSavedDataset(e.target.value)}><option value="" disabled>Select dataset</option>{savedDatasets.map((item:any)=><option key={item.id} value={item.id}>{item.name} · {Number(item.rowCount).toLocaleString()} rows</option>)}</select></label>}{datasetVersions.length>0&&<label className="dataset-version-picker">Version <select aria-label="Restore dataset version" value={datasetVersion??""} disabled={restoringVersion} onChange={e=>restoreDatasetVersion(Number(e.target.value))}>{datasetVersions.map(v=><option key={v.version} value={v.version}>v{v.version} · {Number(v.rowCount).toLocaleString()} rows</option>)}</select></label>}<button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
+          <div className="heading-actions">{savedDatasets.length>0&&<><label className="dataset-version-picker">Dataset <select aria-label="Switch saved dataset" value={currentDatasetId||""} disabled={restoringVersion} onChange={e=>restoreSavedDataset(e.target.value)}><option value="" disabled>Select dataset</option>{savedDatasets.map((item:any)=><option key={item.id} value={item.id}>{item.name} · {Number(item.rowCount).toLocaleString()} rows · {String(item.id).slice(0,6)}</option>)}</select></label><button className="secondary-btn" onClick={deleteSavedDataset} disabled={!currentDatasetId||restoringVersion} title="Delete selected dataset"><Trash2 size={15}/> Delete dataset</button></>}{datasetVersions.length>0&&<label className="dataset-version-picker">Version <select aria-label="Restore dataset version" value={datasetVersion??""} disabled={restoringVersion} onChange={e=>restoreDatasetVersion(Number(e.target.value))}>{datasetVersions.map(v=><option key={v.version} value={v.version}>v{v.version} · {Number(v.rowCount).toLocaleString()} rows</option>)}</select></label>}<button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>{handleUpload(e.target.files?.[0]);e.currentTarget.value="";}}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         {notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss notification"><X size={14}/></button></div>}
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
