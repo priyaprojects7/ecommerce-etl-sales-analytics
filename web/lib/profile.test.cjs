@@ -39,3 +39,15 @@ test("profiles sensitive fields and numeric parse failures without exposing valu
   assert.equal(p.quality.fields.customer_email.missingCount, 1);
   assert.ok(p.quality.warnings.some((warning) => warning.includes("personal information")));
 });
+
+
+test("prefers net revenue over quantity and unit price for commerce datasets", () => {
+  const p = profileDataset([
+    { order_id: "1", product: "A", quantity: 2, unit_price: 10, gross_revenue: 20, net_revenue: 18 },
+    { order_id: "2", product: "B", quantity: 3, unit_price: 10, gross_revenue: 30, net_revenue: 27 },
+    { order_id: "3", product: "A", quantity: 1, unit_price: 10, gross_revenue: 10, net_revenue: 9 }
+  ], "ecommerce_orders.csv");
+  assert.equal(p.metric, "net_revenue");
+  assert.ok(p.numericColumns.includes("quantity"));
+  assert.ok(p.numericColumns.includes("gross_revenue"));
+});
