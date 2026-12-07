@@ -42,7 +42,23 @@ function profileDataset(rows, fileName = "") {
   const excluded = /(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i;
   const measureWords = /sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age|weekly_sales/i;
   const candidates = numericColumns.filter((key) => !excluded.test(key));
-  const primaryMeasure = candidates.find((key) => measureWords.test(key)) || candidates[0] || null;
+  // Prefer fields that represent the business outcome over operational inputs.
+  // In order datasets, quantity and unit price must not outrank actual revenue.
+  const metricPriority = (key) => {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    if (/(^|_)net_?revenue($|_)/.test(normalized) || normalized.includes("net_revenue")) return 120;
+    if (/(^|_)(revenue|sales)_?(amount|total)?($|_)/.test(normalized) || /^(revenue|sales)$/.test(normalized)) return 110;
+    if (normalized.includes("gross_revenue")) return 105;
+    if (/(^|_)(gross_)?sales($|_)/.test(normalized)) return 100;
+    if (/(^|_)(amount|total_amount|order_value|transaction_value)($|_)/.test(normalized)) return 90;
+    if (/(^|_)(profit|income|earnings)($|_)/.test(normalized)) return 85;
+    if (/(^|_)(cost|expense|spend)($|_)/.test(normalized)) return 75;
+    if (/(^|_)(price|value|balance|salary|wage|score|rating|performance|attendance)($|_)/.test(normalized)) return 65;
+    if (/(^|_)(discount|tax|fee)($|_)/.test(normalized)) return 50;
+    if (/(^|_)(quantity|qty|units|unit_count|count|hours|visits|views|clicks)($|_)/.test(normalized)) return 35;
+    return measureWords.test(key) ? 20 : 0;
+  };
+  const primaryMeasure = candidates.slice().sort((a, b) => metricPriority(b) - metricPriority(a))[0] || candidates[0] || null;
   const duplicateRows = rows.length - new Set(rows.map((row) => JSON.stringify(row))).size;
   const missingCells = rows.reduce((sum, row) => sum + headers.filter((key) => !nonEmpty(row[key])).length, 0);
   const totalCells = rows.length * headers.length;
