@@ -32,7 +32,7 @@ async function getUserWorkspace(userId: string, userName?: string) {
   const membership = await sql`SELECT id FROM pulse_workspace_memberships
     WHERE workspace_id = ${workspaceId} AND user_id = ${userId}
     LIMIT 1`;
-  if (!membership.length) {
+  if (!membership[0]) {
     await sql`INSERT INTO pulse_workspace_memberships (workspace_id, user_id, role)
       VALUES (${workspaceId}, ${userId}, 'owner')`;
   }
