@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
         v.created_at AS version_created_at, data.records
       FROM pulse_datasets d
       INNER JOIN LATERAL (
-        SELECT id, version_number, created_at FROM pulse_dataset_versions
+        SELECT id, version_number, row_count, created_at FROM pulse_dataset_versions
         WHERE dataset_id = d.id AND (${requestedVersion} <= 0 OR version_number = ${requestedVersion})
         ORDER BY version_number DESC LIMIT 1
       ) v ON true
