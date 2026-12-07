@@ -14,17 +14,28 @@ async function getUserWorkspace(userId: string, userName?: string) {
     ORDER BY CASE WHEN m.role = 'owner' THEN 0 ELSE 1 END, w.created_at ASC
     LIMIT 1`;
   if (rows[0]?.id) return rows[0].id as string;
-  const workspaceName = (userName || "My") + "'s Workspace";
-  const created = await sql`INSERT INTO pulse_workspaces (name, owner_user_id)
-    VALUES (${workspaceName}, ${userId})
-    ON CONFLICT (owner_user_id) WHERE owner_user_id IS NOT NULL
-    DO UPDATE SET updated_at = now()
-    RETURNING id`;
-  const workspaceId = created[0]?.id as string | undefined;
+  // A membership may not exist yet for older accounts. Look up the owner's
+  // workspace directly before creating one; avoid ON CONFLICT so deployments
+  // with legacy/missing unique constraints can still initialize safely.
+  const owned = await sql`SELECT id FROM pulse_workspaces
+    WHERE owner_user_id = ${userId}
+    ORDER BY created_at ASC LIMIT 1`;
+  let workspaceId = owned[0]?.id as string | undefined;
+  if (!workspaceId) {
+    const workspaceName = (userName || "My") + "'s Workspace";
+    const created = await sql`INSERT INTO pulse_workspaces (name, owner_user_id)
+      VALUES (${workspaceName}, ${userId})
+      RETURNING id`;
+    workspaceId = created[0]?.id as string | undefined;
+  }
   if (!workspaceId) return undefined;
-  await sql`INSERT INTO pulse_workspace_memberships (workspace_id, user_id, role)
-    VALUES (${workspaceId}, ${userId}, 'owner')
-    ON CONFLICT (workspace_id, user_id) DO NOTHING`;
+  const membership = await sql`SELECT id FROM pulse_workspace_memberships
+    WHERE workspace_id = ${workspaceId} AND user_id = ${userId}
+    LIMIT 1`;
+  if (!membership.length) {
+    await sql`INSERT INTO pulse_workspace_memberships (workspace_id, user_id, role)
+      VALUES (${workspaceId}, ${userId}, 'owner')`;
+  }
   return workspaceId;
 }
 
