@@ -1,0 +1,44 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { parseNumericValue, buildGeneratedChartData } = require("./analytics.js");
+
+test("parses currency, percentages, commas and accounting negatives", () => {
+  assert.equal(parseNumericValue("$1,250.50"), 1250.5);
+  assert.equal(parseNumericValue("12.5%"), 12.5);
+  assert.equal(parseNumericValue("(42.25)"), -42.25);
+  assert.equal(parseNumericValue("not a number"), null);
+});
+
+test("groups arbitrary dimensions and sums a selected numeric field", () => {
+  const rows = [
+    { id: "1", raw: { Store: "A", Weekly_Sales: "100" } },
+    { id: "2", raw: { Store: "A", Weekly_Sales: "150" } },
+    { id: "3", raw: { Store: "B", Weekly_Sales: "80" } }
+  ];
+  assert.deepEqual(buildGeneratedChartData({ chartType: "bar", groupByField: "Store", valueField: "Weekly_Sales", aggregation: "sum" }, rows).map(({name,value}) => ({name,value})), [
+    { name: "A", value: 250 },
+    { name: "B", value: 80 }
+  ]);
+});
+
+test("calculates averages and record counts", () => {
+  const rows = [
+    { raw: { Department: "Sales", Score: 80 } },
+    { raw: { Department: "Sales", Score: 100 } },
+    { raw: { Department: "Support", Score: 90 } }
+  ];
+  const averages = buildGeneratedChartData({ chartType: "bar", groupByField: "Department", valueField: "Score", aggregation: "average" }, rows);
+  assert.equal(averages.find((item) => item.name === "Sales").value, 90);
+  const counts = buildGeneratedChartData({ chartType: "bar", groupByField: "Department", aggregation: "count" }, rows);
+  assert.equal(counts.find((item) => item.name === "Sales").value, 2);
+});
+
+test("creates scatter points from two selected numeric fields and skips missing values", () => {
+  const rows = [
+    { id: "1", raw: { Temperature: "70", Weekly_Sales: "1000" } },
+    { id: "2", raw: { Temperature: "", Weekly_Sales: "800" } }
+  ];
+  assert.deepEqual(buildGeneratedChartData({ chartType: "scatter", scatterXField: "Temperature", scatterYField: "Weekly_Sales" }, rows), [
+    { name: "1", x: 70, y: 1000 }
+  ]);
+});

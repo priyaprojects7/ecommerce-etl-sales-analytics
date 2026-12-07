@@ -1,6 +1,5 @@
 """Plain-language e-commerce sample sales and product workspace."""
 from pathlib import Path
-from io import BytesIO
 
 import duckdb
 import pandas as pd
@@ -261,7 +260,7 @@ try:
         st.sidebar.success(f"Loaded {len(orders):,} orders from {data_file.name}.")
     else:
         orders = order_items = products = customers = None
-except Exception as exc:
+except (ValueError, TypeError, KeyError, OSError, UnicodeError, ImportError, pd.errors.ParserError) as exc:
     st.sidebar.error(f"Upload could not be used: {exc}")
     st.stop()
 
@@ -511,7 +510,7 @@ with explore_tab:
         fig = px.pie(result, names=group_col, values="value", hole=0.35)
     else:
         fig = px.bar(result.sort_values("value"), x="value", y=group_col, orientation="h")
-    fig.update_layout(title=f"{measure_label} by {dimension_label.lower()}", margin=dict(l=15,r=15,t=55,b=15))
+    fig.update_layout(title=f"{measure_label} by {dimension_label.lower()}", margin={"l": 15, "r": 15, "t": 55, "b": 15})
     st.plotly_chart(fig, use_container_width=True)
     st.dataframe(result.rename(columns={group_col: dimension_label, "value": measure_label}), use_container_width=True, hide_index=True)
     st.download_button("Download this analysis (CSV)", result.to_csv(index=False).encode("utf-8"), "custom_analysis.csv", "text/csv")

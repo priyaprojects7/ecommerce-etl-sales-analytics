@@ -3,8 +3,8 @@ const parseMetric = (value) => {
   if (value === null || value === undefined || String(value).trim() === "") return null;
   const text = String(value).trim();
   const accounting = text.startsWith("(") && text.endsWith(")") ? "-" + text.slice(1, -1) : text;
-  const normalized = accounting.replace(/[$,%\\s]/g, "").replace(/,/g, "");
-  if (!/^-?\\d+(\\.\\d+)?$/.test(normalized)) return null;
+  const normalized = accounting.replace(/[$,%\s]/g, "").replace(/,/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
   const number = Number(normalized);
   return Number.isFinite(number) ? number : null;
 };
@@ -17,12 +17,12 @@ function buildChangeInvestigation(rows, options = {}) {
   const valid = (Array.isArray(rows) ? rows : []).map((row) => {
     const rawDate = dateAccessor(row);
     const date = rawDate instanceof Date ? rawDate : new Date(rawDate);
-    const value = valueAccessor(row);
-    const metric = typeof value === "number" ? (Number.isFinite(value) ? value : null) : parseMetric(value);
-    return { row, date, value: metric, group: String(groupAccessor(row) ?? "Unspecified").trim() || "Unspecified" };
+    const rawValue = valueAccessor(row);
+    const value = typeof rawValue === "number" ? (Number.isFinite(rawValue) ? rawValue : null) : parseMetric(rawValue);
+    return { date, value, group: String(groupAccessor(row) ?? "Unspecified").trim() || "Unspecified" };
   }).filter((item) => !Number.isNaN(item.date.getTime()) && item.date.getTime() > 0 && item.value !== null);
-
   if (valid.length < 2) return null;
+
   const latest = Math.max(...valid.map((item) => item.date.getTime()));
   const dayMs = 24 * 60 * 60 * 1000;
   const currentStart = latest - (periodDays - 1) * dayMs;
@@ -66,5 +66,4 @@ function buildChangeInvestigation(rows, options = {}) {
     method: "Each group's contribution is its current-period total minus its previous-period total. This is a descriptive decomposition, not proof of causation."
   };
 }
-
 module.exports = { buildChangeInvestigation, parseMetric };
