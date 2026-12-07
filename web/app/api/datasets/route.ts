@@ -123,15 +123,6 @@ export async function POST(request: NextRequest) {
           (${workspaceId}, ${name}, 'upload', ${fileName}, ${String(body.contentType || "text/csv").slice(0,120)},
            ${records.length}, ${JSON.stringify(columns)}::jsonb, ${JSON.stringify(profile)}::jsonb,
            ${JSON.stringify(qualityReport)}::jsonb, 'active')
-        ON CONFLICT (workspace_id, name) DO UPDATE SET
-          original_file_name = EXCLUDED.original_file_name,
-          content_type = EXCLUDED.content_type,
-          row_count = EXCLUDED.row_count,
-          column_names = EXCLUDED.column_names,
-          profile = EXCLUDED.profile,
-          quality_report = EXCLUDED.quality_report,
-          status = 'active',
-          updated_at = now()
         RETURNING id
       ), version AS (
         INSERT INTO pulse_dataset_versions
@@ -154,5 +145,24 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ saved: true, datasetId: saved.dataset_id, versionId: saved.version_id, version: Number(saved.version_number), rowCount: records.length, bytes }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to save this dataset." }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.user) return NextResponse.json({ error: "Please sign in to manage saved datasets." }, { status: 401 });
+    const workspaceId = await getUserWorkspace(session.user.id, session.user.name);
+    const datasetId = new URL(request.url).searchParams.get("datasetId");
+    if (!workspaceId || !datasetId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(datasetId)) {
+      return NextResponse.json({ error: "A valid dataset must be selected." }, { status: 400 });
+    }
+    const sql = getDb();
+    const deleted = await sql`DELETE FROM pulse_datasets WHERE id = ${datasetId}::uuid AND workspace_id = ${workspaceId} RETURNING id`;
+    if (!deleted.length) return NextResponse.json({ error: "Dataset not found in this workspace." }, { status: 404 });
+    return NextResponse.json({ deleted: true, datasetId });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to delete this dataset." }, { status: 500 });
   }
 }
