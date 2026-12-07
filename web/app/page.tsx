@@ -322,7 +322,7 @@ export default function Home() {
     const numericSummary:Record<string,any>={};
     const numericValues:Record<string,number[]>={};
     (datasetProfile.numericColumns||[]).forEach((key:string)=>{
-      const values=filtered.map(r=>r.raw?.[key]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=="").map(v=>{const s=String(v).trim();const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,""));return n;}).filter(Number.isFinite);
+      const values=filtered.map(r=>r.raw?.[key]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=="").map(v=>{const s=String(v).trim();const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\s,]/g,""));return n;}).filter(Number.isFinite);
       numericValues[key]=values;
       const sorted=[...values].sort((a,b)=>a-b);
       const q=(p:number)=>sorted.length?sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*p))]:null;
