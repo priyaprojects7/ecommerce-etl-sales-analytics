@@ -152,7 +152,34 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
         orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical"
       }));
     }
-    const modelAnswer = String(parsed.answer || "I couldn't form a reliable answer from these fields.");
+    // Deterministic grouped rankings: do not let the language model invent or
+    // substitute values when a user explicitly asks for a field-level ranking.
+    let deterministicAnswer: string | null = null;
+    const rankingIntent = /\b(top|highest|best|bottom|lowest|worst)\s*(\d+)?\b/.test(q) && /\b(by|based on|ranked|ranking)\b/.test(q);
+    const requestedField = numericFields.find((field) => q.includes(String(field).toLowerCase()))
+      || (/(net revenue|revenue)/.test(q) ? numericFields.find((field) => /net.?revenue|revenue|sales/i.test(field)) : null)
+      || (/(units sold|quantity|units)/.test(q) ? numericFields.find((field) => /quantity|qty|units/i.test(field)) : null);
+    const requestedDimension = dimensionFields.find((field) => q.includes(String(field).toLowerCase()))
+      || (/\bproducts?\b/.test(q) ? dimensionFields.find((field) => /product|item/i.test(field)) : null)
+      || (/\bcategor(y|ies)\b/.test(q) ? dimensionFields.find((field) => /category|type|segment/i.test(field)) : null)
+      || (/\bregions?\b/.test(q) ? dimensionFields.find((field) => /region|state|country|location/i.test(field)) : null)
+      || (/\bchannels?\b/.test(q) ? dimensionFields.find((field) => /channel/i.test(field)) : null);
+    if (rankingIntent && requestedField && requestedDimension) {
+      const groups = analysis.dimension_metric_summaries?.[requestedDimension]?.[requestedField];
+      if (Array.isArray(groups) && groups.length) {
+        const limit = Math.max(1, Math.min(20, Number(q.match(/\b(top|bottom|highest|lowest)\s*(\d+)/)?.[2] || 5)));
+        const descending = !/\b(bottom|lowest|worst)\b/.test(q);
+        const ranked = groups.slice().sort((a: any, b: any) => descending ? Number(b.sum)-Number(a.sum) : Number(a.sum)-Number(b.sum)).slice(0, limit);
+        const quantityField = numericFields.find((field) => /^(quantity|qty|units|units_sold)$/i.test(field));
+        const quantityGroups = quantityField ? analysis.dimension_metric_summaries?.[requestedDimension]?.[quantityField] || [] : [];
+        const quantityByName = new Map(quantityGroups.map((item: any) => [item.name, item.sum]));
+        const currencyLike = /revenue|sales|amount|price|cost|profit|income/i.test(requestedField);
+        const formatValue = (value: number) => currencyLike ? "$" + value.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : value.toLocaleString("en-US",{maximumFractionDigits:2});
+        const rows = ranked.map((item: any) => "| "+String(item.name)+" | "+formatValue(Number(item.sum))+" | "+(quantityField ? Number(quantityByName.get(item.name)||0).toLocaleString("en-US") : "Not available")+" | "+Number(item.unique_orders||item.records||0).toLocaleString("en-US")+" |");
+        deterministicAnswer = "Ranked by exact SUM("+requestedField+") grouped by "+requestedDimension+" from the uploaded records.\n\n| "+requestedDimension+" | Total "+requestedField+" | Total units | Unique orders |\n|---|---:|---:|---:|\n"+rows.join("\n");
+      }
+    }
+    const modelAnswer = deterministicAnswer || String(parsed.answer || "I couldn't form a reliable answer from these fields.");
     const hasGeneratedChart = Boolean(chart || charts.length);
     const modelRefusedChart = /cannot|can't|unable|not available|not provided|not possible|does not provide|does not contain|lack(s|ing)? the necessary|without a breakdown/i.test(modelAnswer);
     const answer = hasGeneratedChart && modelRefusedChart
