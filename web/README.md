@@ -31,15 +31,16 @@ Also keep `DATABASE_URL`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL` configured
 - Charts and grouped summaries based on detected fields.
 - Ask PULSE questions about the active dataset and request charts.
 - Save a report or export the filtered rows.
-- Save analysis snapshots to the signed-in user's Neon workspace.
+- Save multiple uploaded datasets to the signed-in user's Neon workspace, switch between saved datasets, and restore earlier versions.
+- Save analysis snapshots and conversation history to the signed-in user's Neon workspace.
 - Compare the latest 30 days with the preceding 30 days when valid dates and numeric measures are available.
 
 ## Current limitations
 
-- Dataset uploads are still processed in the browser and are not yet persisted to Neon.
-- Chat history is kept in the current browser profile and does not yet sync across devices.
-- Snapshot metadata is persisted, but the original uploaded data file and its complete rows are not.
+- Uploads are limited to 25,000 rows and 3.5 MB of serialized records per dataset version in the current Neon JSONB storage path.
 - The current upload flow handles one file at a time. Multi-table joins and relationship validation are not available yet.
+- Dataset files are stored as parsed records in Neon; the original binary file is not retained.
+- The period investigation is descriptive and does not establish causation.
 - The period investigation is descriptive and does not establish causation.
 - PULSE is not continuously monitoring a live data source. There are no scheduled refreshes or alert notifications yet.
 
