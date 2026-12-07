@@ -159,7 +159,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "A valid dataset must be selected." }, { status: 400 });
     }
     const sql = getDb();
-    const deleted = await sql`DELETE FROM pulse_datasets WHERE id = ${datasetId}::uuid AND workspace_id = ${workspaceId} RETURNING id`;
+    const deleted: any = await sql`DELETE FROM pulse_datasets WHERE id = ${datasetId}::uuid AND workspace_id = ${workspaceId} RETURNING id`;
     if (!deleted.length) return NextResponse.json({ error: "Dataset not found in this workspace." }, { status: 404 });
     return NextResponse.json({ deleted: true, datasetId });
   } catch (error) {
