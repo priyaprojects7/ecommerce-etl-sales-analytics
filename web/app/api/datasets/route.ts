@@ -36,7 +36,31 @@ export async function GET(request: NextRequest) {
     const workspaceId = await getUserWorkspace(session.user.id, session.user.name);
     if (!workspaceId) return NextResponse.json({ dataset: null });
     const sql = getDb();
-    const requestedVersion = Number(new URL(request.url).searchParams.get("version") || 0);
+    const params = new URL(request.url).searchParams;
+    const requestedVersion = Number(params.get("version") || 0);
+    const requestedDatasetId = params.get("datasetId");
+    if (params.get("list") === "1") {
+      const datasetRows = await sql`SELECT d.id, d.name, d.original_file_name, d.row_count,
+          d.column_names, d.profile, d.updated_at,
+          v.version_number, v.row_count AS version_row_count, v.created_at AS version_created_at
+        FROM pulse_datasets d
+        LEFT JOIN LATERAL (
+          SELECT version_number, row_count, created_at
+          FROM pulse_dataset_versions WHERE dataset_id = d.id
+          ORDER BY version_number DESC LIMIT 1
+        ) v ON true
+        WHERE d.workspace_id = ${workspaceId} AND d.status = 'active'
+        ORDER BY d.updated_at DESC LIMIT 100`;
+      return NextResponse.json({ datasets: (datasetRows as any[]).map(row => ({
+        id: row.id, name: row.name, fileName: row.original_file_name || row.name,
+        rowCount: Number(row.version_row_count ?? row.row_count ?? 0),
+        columns: row.column_names || [], profile: row.profile || {},
+        version: Number(row.version_number) || null, savedAt: row.version_created_at || row.updated_at
+      })) });
+    }
+    if (requestedDatasetId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedDatasetId)) {
+      return NextResponse.json({ error: "The selected dataset ID is invalid." }, { status: 400 });
+    }
     const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
         d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
         v.id AS version_id, v.version_number, v.row_count AS version_row_count,
@@ -50,6 +74,7 @@ export async function GET(request: NextRequest) {
       ) v ON true
       INNER JOIN pulse_dataset_version_data data ON data.dataset_version_id = v.id
       WHERE d.workspace_id = ${workspaceId} AND d.status = 'active'
+        AND (${requestedDatasetId}::uuid IS NULL OR d.id = ${requestedDatasetId}::uuid)
       ORDER BY d.updated_at DESC
       LIMIT 1`;
     const datasetRows = rows as any[];
