@@ -342,10 +342,38 @@ export default function Home() {
       correlations[a+" ↔ "+b]={pearson_r:dx&&dy?Number((numerator/(dx*dy)).toFixed(4)):null,pairs:pairs.length};
     }));
     const dimensionSummary:Record<string,any[]>={};
-    (datasetProfile.dimensionColumns||[]).filter((key:string)=>!/(employee.?id|student.?id|patient.?id|customer.?id|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(key)).slice(0,8).forEach((key:string)=>{
-      const groups=new Map<string,{count:number,sum:number}>();
-      filtered.forEach(r=>{const label=String(r.raw?.[key]??"Missing");const v=groups.get(label)||{count:0,sum:0};v.count++;v.sum+=datasetProfile.metric==="Record count"?1:(Number(r.raw?.[datasetProfile.metric]??0)||0);groups.set(label,v);});
-      dimensionSummary[key]=[...groups.entries()].map(([name,v])=>({name,records:v.count,metric_sum:Number(v.sum.toFixed(2))})).sort((a,b)=>b.metric_sum-a.metric_sum).slice(0,30);
+    const dimensionMetricSummaries:Record<string,Record<string,any[]>>={};
+    (datasetProfile.dimensionColumns||[]).filter((key:string)=>!/(employee.?id|student.?id|patient.?id|customer.?id|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(key)).slice(0,12).forEach((key:string)=>{
+      const groups=new Map<string,{count:number,sums:Record<string,number>,validCounts:Record<string,number>,orderIds:Set<string>}>();
+      filtered.forEach(r=>{
+        const rawValue=r.raw?.[key];
+        const label=rawValue===null||rawValue===undefined||String(rawValue).trim()===""?"Missing":String(rawValue).trim();
+        const v=groups.get(label)||{count:0,sums:{},validCounts:{},orderIds:new Set<string>()};
+        v.count++;
+        const orderField=datasetProfile.headers?.find((h:string)=>/(^|_)(order_id|invoice_id|transaction_id)($|_)/i.test(h));
+        if(orderField&&r.raw?.[orderField]!==null&&r.raw?.[orderField]!==undefined&&String(r.raw[orderField]).trim()!=="")v.orderIds.add(String(r.raw[orderField]));
+        (datasetProfile.numericColumns||[]).forEach((field:string)=>{
+          const raw=r.raw?.[field];
+          if(raw===null||raw===undefined||String(raw).trim()==="")return;
+          const s=String(raw).trim();
+          const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,""));
+          if(!Number.isFinite(n))return;
+          v.sums[field]=(v.sums[field]||0)+n;
+          v.validCounts[field]=(v.validCounts[field]||0)+1;
+        });
+        groups.set(label,v);
+      });
+      const grouped=[...groups.entries()].map(([name,v])=>({name,records:v.count,unique_orders:v.orderIds.size||v.count,metric_sum:Number((v.sums[datasetProfile.metric]||0).toFixed(2))}));
+      dimensionSummary[key]=grouped.slice().sort((a,b)=>b.metric_sum-a.metric_sum).slice(0,30);
+      dimensionMetricSummaries[key]={};
+      (datasetProfile.numericColumns||[]).forEach((field:string)=>{
+        dimensionMetricSummaries[key][field]=[...groups.entries()].map(([name,v])=>({
+          name,records:v.count,unique_orders:v.orderIds.size||v.count,
+          sum:Number((v.sums[field]||0).toFixed(2)),
+          average:v.validCounts[field]?Number((v.sums[field]/v.validCounts[field]).toFixed(4)):null,
+          valid_values:v.validCounts[field]||0
+        })).sort((a,b)=>b.sum-a.sum).slice(0,100);
+      });
     });
     return {
       records:filtered.length,
@@ -357,7 +385,7 @@ export default function Home() {
       total_sales:Number(filtered.reduce((a,r)=>a+r.sales,0).toFixed(2)),
       total_units:filtered.reduce((a,r)=>a+r.qty,0),
       total_cost:Number(filtered.reduce((a,r)=>a+r.cost,0).toFixed(2)),
-      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,correlations,
+      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,dimension_metric_summaries:dimensionMetricSummaries,correlations,
       groups:{category:summarize("category"),product:summarize("product"),customer:datasetProfile.kind==="Retail / sales"?summarize("customer"):[],city:datasetProfile.kind==="Retail / sales"?summarize("city"):[],month:summarize("month")}
     };
   },[filtered,datasetProfile]);
