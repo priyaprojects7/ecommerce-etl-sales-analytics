@@ -13,7 +13,7 @@ const Empty=({children}:any)=><div style={{padding:24,border:"1px dashed #3a3d4d
 export default function AnalyticalWorkspace({active,rows,profile,filtered}: {active:string;rows:R[];profile:P;filtered:R[]}) {
  const nums=(profile.numericColumns||[]).filter(k=>!/(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i.test(k));
  const dims=(profile.dimensionColumns||[]).filter(k=>!/(employee.?name|student.?name|patient.?name|customer.?name|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(k));
- const [metric,setMetric]=useState(profile.metric&&profile.metric!=="Record count"?profile.metric:nums[0]||"Record count");
+ const [metric,setMetric]=useState(profile.metric&&profile.metric!=="Record count"?profile.metric:nums[0]||"Record count"); const [selectedGroup,setSelectedGroup]=useState<string|null>(null);
  const [grain,setGrain]=useState("Month"); const [group,setGroup]=useState(dims[0]||""); const [dimension,setDimension]=useState(dims[0]||"");
  const [query,setQuery]=useState(""); const [categoryLimit,setCategoryLimit]=useState(15); const [sort,setSort]=useState(profile.headers?.[0]||""); const [asc,setAsc]=useState(false); const [page,setPage]=useState(0); const [size,setSize]=useState(25); const [cols,setCols]=useState<string[]>([]); const [choose,setChoose]=useState(false);
  const val=(r:R)=>metric==="Record count"?1:n(r.raw?.[metric])??(metric===profile.metric?r.sales:null);
