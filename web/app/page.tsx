@@ -389,11 +389,12 @@ export default function Home() {
     const q=(question??chatInput).trim(); if(!q||chatBusy) return;
     const conversationId=activeChatId||"legacy";
     const threadMessages=chatHistory.filter((m:any)=>(m.conversationId||"legacy")===conversationId);
-    const previousUser=[...threadMessages].reverse().find(m=>m.role==="user");
-    const previousAssistant=[...threadMessages].reverse().find(m=>m.role==="assistant");
+    const datasetThreadMessages=threadMessages.filter((m:any)=>m.datasetName===dataset);
+    const previousUser=[...datasetThreadMessages].reverse().find(m=>m.role==="user");
+    const previousAssistant=[...datasetThreadMessages].reverse().find(m=>m.role==="assistant");
     if(previousUser?.content===q&&(previousAssistant?.chart||previousAssistant?.charts?.length)){
       setChatInput("");
-      setChatHistory(prev=>[...prev,{id:Date.now(),role:"assistant",content:"This exact chart request was already added to your dashboard. Change the question or filters if you want a different result.",createdAt:new Date().toISOString()}]);
+      setChatHistory(prev=>[...prev,{id:"msg-"+Date.now(),role:"assistant",content:"This exact chart request was already added to your dashboard. Change the question or filters if you want a different result.",createdAt:new Date().toISOString(),conversationId,datasetName:dataset}]);
       return;
     }
     const userMsg={id:"msg-"+Date.now()+"-"+Math.random().toString(36).slice(2),role:"user",content:q,createdAt:new Date().toISOString(),conversationId,datasetName:dataset};
@@ -401,7 +402,7 @@ export default function Home() {
     try {
       const response=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
         question:q,rows:[],profile:datasetProfile,semanticModel,savedAnalyses:savedAnalyses.slice(0,10),
-        analysis:chatAnalysis,dataset,history:threadMessages.slice(-8).map(m=>({role:m.role,content:m.content}))
+        analysis:chatAnalysis,dataset,history:datasetThreadMessages.slice(-8).map(m=>({role:m.role,content:m.content}))
       })});
       const data=await response.json(); if(!response.ok) throw new Error(data.error||"The assistant could not answer this question.");
       const assistantMsg={id:"msg-"+(Date.now()+1)+"-"+Math.random().toString(36).slice(2),role:"assistant",content:data.answer,createdAt:new Date().toISOString(),conversationId,datasetName:dataset,chart:data.chart||null,charts:data.charts||null,insight:data.insight||"",evidence:data.evidence||null};
