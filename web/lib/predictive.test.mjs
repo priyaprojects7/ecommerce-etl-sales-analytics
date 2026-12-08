@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPredictiveAnalysis } from "./predictive.js";
+import { buildPredictiveAnalysis } from "./predictive.mjs";
 const points = Array.from({ length: 8 }, (_, index) => ({
   month: "M" + (index + 1),
   sales: 100 + index * 10,
