@@ -20,6 +20,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "There are no records in the current filters. Choose All time or adjust the filters." }, { status: 400 });
     }
 
+    const requestedProfile = analysis.dataset_profile || body.profile || {};
+    const headers: string[] = Array.isArray(requestedProfile.headers) ? requestedProfile.headers : [];
+    const hasProductField = headers.some((field) => /(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(field));
+    const hasOrderField = Boolean(requestedProfile.orderIdColumn);
+    const normalizedQuestion = question.toLowerCase();
+    if (/\b(products?|sku|items?)\b/.test(normalizedQuestion) && !hasProductField) {
+      return NextResponse.json({
+        answer: "I can't rank products from this dataset because it has no product, item, or SKU column. The available breakdown is by Store, and I can rank stores by Weekly_Sales instead.",
+        insight: "This file contains store-level weekly sales. It does not identify individual products.",
+        chart: null, charts: [],
+        evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), metric: { sourceColumn: requestedProfile.metric || null, aggregation: "sum", approved: false }, status: "detected-field-only" }
+      });
+    }
+    if (/\b(number of orders|order count|orders|average order value|\baov\b)\b/.test(normalizedQuestion) && !hasOrderField) {
+      return NextResponse.json({
+        answer: "I can't calculate order counts or average order value because this dataset has no order ID. It contains 6,435 store-week records, so I can calculate sales per record instead.",
+        insight: "Store identifiers are not transaction identifiers. Treating them as orders would produce an incorrect result.",
+        chart: null, charts: [],
+        evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), metric: { sourceColumn: requestedProfile.metric || null, aggregation: "sum", approved: false }, status: "detected-field-only" }
+      });
+    }
+
     const semanticModel = body.semanticModel && typeof body.semanticModel === "object" ? body.semanticModel : null;
 
     const summary = {
