@@ -40,17 +40,22 @@ async function getUserWorkspace(userId: string, userName?: string) {
 }
 
 export async function GET(request: NextRequest) {
+  let stage = "configuration";
+  const buildCommit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "unknown";
   try {
-    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured.", stage, buildCommit }, { status: 503 });
+    stage = "authentication";
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session?.user) return NextResponse.json({ error: "Please sign in to access saved datasets." }, { status: 401 });
+    stage = "workspace lookup or creation";
     const workspaceId = await getUserWorkspace(session.user.id, session.user.name);
-    if (!workspaceId) return NextResponse.json({ dataset: null });
+    if (!workspaceId) return NextResponse.json({ dataset: null, buildCommit });
     const sql = getDb();
     const params = new URL(request.url).searchParams;
     const requestedVersion = Number(params.get("version") || 0);
     const requestedDatasetId = params.get("datasetId");
     if (params.get("list") === "1") {
+      stage = "loading dataset library";
       const datasetRows = await sql`SELECT d.id, d.name, d.original_file_name, d.row_count,
           d.column_names, d.profile, d.updated_at,
           v.version_number, v.row_count AS version_row_count, v.created_at AS version_created_at
@@ -72,6 +77,7 @@ export async function GET(request: NextRequest) {
     if (requestedDatasetId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedDatasetId)) {
       return NextResponse.json({ error: "The selected dataset ID is invalid." }, { status: 400 });
     }
+    stage = "loading selected dataset and versions";
     const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
         d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
         v.id AS version_id, v.version_number, v.row_count AS version_row_count,
@@ -91,6 +97,7 @@ export async function GET(request: NextRequest) {
     const datasetRows = rows as any[];
     if (!datasetRows.length) return NextResponse.json({ dataset: null });
     const row: any = datasetRows[0];
+    stage = "loading dataset version history";
     const versions = await sql`SELECT version_number, row_count, content_hash, created_at
       FROM pulse_dataset_versions WHERE dataset_id = ${row.dataset_id}
       ORDER BY version_number DESC LIMIT 50`;
@@ -103,7 +110,11 @@ export async function GET(request: NextRequest) {
       versions: (versions as any[]).map(v=>({version:Number(v.version_number),rowCount:Number(v.row_count),contentHash:v.content_hash,createdAt:v.created_at}))
     } });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to load your saved dataset." }, { status: 500 });
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "Unable to load your saved dataset.",
+      stage,
+      buildCommit
+    }, { status: 500 });
   }
 }
 
