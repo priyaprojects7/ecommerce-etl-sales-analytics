@@ -26,17 +26,24 @@ export function buildPredictiveAnalysis(points, horizon = 3) {
   if (history.length < 6 || !Number.isInteger(horizon) || horizon < 1 || horizon > 12) return null;
   const values = history.map((point) => point.sales);
   const count = values.length;
-  const xMean = (count - 1) / 2;
+  // Use calendar-month positions rather than row indexes so missing months
+  // do not compress time and distort the fitted slope.
+  const monthPositions = history.map((point) => {
+    const date = new Date(point.sortKey);
+    return date.getFullYear() * 12 + date.getMonth();
+  });
+  const xValues = monthPositions.map((value) => value - monthPositions[0]);
+  const xMean = xValues.reduce((sum, value) => sum + value, 0) / count;
   const yMean = values.reduce((sum, value) => sum + value, 0) / count;
   let numerator = 0;
   let denominator = 0;
   for (let i = 0; i < count; i += 1) {
-    numerator += (i - xMean) * (values[i] - yMean);
-    denominator += (i - xMean) ** 2;
+    numerator += (xValues[i] - xMean) * (values[i] - yMean);
+    denominator += (xValues[i] - xMean) ** 2;
   }
   const slope = denominator ? numerator / denominator : 0;
   const intercept = yMean - slope * xMean;
-  const fitted = values.map((_, index) => intercept + slope * index);
+  const fitted = values.map((_, index) => intercept + slope * xValues[index]);
   const residuals = values.map((value, index) => value - fitted[index]);
   const residualScale = Math.sqrt(residuals.reduce((sum, value) => sum + value ** 2, 0) / Math.max(1, count - 2));
   const rangeWidth = 1.96 * residualScale;
@@ -60,7 +67,8 @@ export function buildPredictiveAnalysis(points, horizon = 3) {
   const forecast = Array.from({ length: horizon }, (_, index) => {
     const step = index + 1;
     const date = new Date(lastDate.getFullYear(), lastDate.getMonth() + step, 1);
-    const estimate = Math.max(0, intercept + slope * (count - 1 + step));
+    const lastMonthPosition = xValues[count - 1];
+    const estimate = Math.max(0, intercept + slope * (lastMonthPosition + step));
     return {
       month: periodLabel(date),
       sortKey: date.getTime(),
@@ -69,7 +77,8 @@ export function buildPredictiveAnalysis(points, horizon = 3) {
       upper: estimate + rangeWidth
     };
   });
-  const trendPercent = yMean === 0 ? 0 : (slope * Math.max(1, count - 1) / Math.abs(yMean)) * 100;
+  const observedSpanMonths = Math.max(1, xValues[count - 1] - xValues[0]);
+  const trendPercent = yMean === 0 ? 0 : (slope * observedSpanMonths / Math.abs(yMean)) * 100;
   return {
     forecast,
     anomalies,
