@@ -293,35 +293,69 @@ export default function Home() {
     datasetProfile.dateColumn ? "A time field ("+datasetProfile.dateColumn+") is available for trend analysis." : "No date field was detected, so time-series analysis is unavailable."
   ];
 
-  async function handleUpload(file?: File) {
-    if(!file) return;
-    try {
-      let raw: RowData[]=[];
-      if(file.name.toLowerCase().endsWith(".csv")) {
-        raw=await new Promise((resolve,reject)=>Papa.parse(file,{header:true,skipEmptyLines:true,complete:r=>resolve(r.data as RowData[]),error:reject}));
-      } else if(file.name.match(/\.(xlsx|xls)$/i)) {
-        const book=XLSX.read(await file.arrayBuffer(),{type:"array"});
-        raw=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{defval:""}) as RowData[];
-      } else if(file.name.endsWith(".json")) {
-        const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
-      } else throw new Error("Use CSV, Excel or JSON for now.");
-      if(!raw.length||!raw[0]||typeof raw[0]!=="object") throw new Error("This file has no readable records. Check that it contains tabular rows with column headers.");
-      const profile=profileDataset(raw,file.name);
-      const {headers,numericColumns,dateColumn,categoricalColumns,dimensionColumns,metric:primaryMeasure,kind}=profile;
-      const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure,dateColumn)).filter(Boolean) as Order[];
-      if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
-      profile.rowCount=normalized.length;
-      const persistResponse=await fetch("/api/datasets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:file.name,fileName:file.name,contentType:file.type||"application/octet-stream",records:raw,profile})});
-      const persistData=await persistResponse.json();
-      if(!persistResponse.ok) throw new Error(persistData.error||"The dataset could not be saved to your PULSE account.");
-      setDatasetProfile(profile);
-      setRows(normalized);setDataset(file.name);setDatasetVersion(Number(persistData.version)||null);
-      setDatasetVersions(prev=>dataset===file.name?[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(persistData.version))].slice(0,50):[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()}]);
-      setRange("All time");setCategory("All categories");setSearch("");
-      const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
-      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!dimensionColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
-      setNotice("Saved dataset version "+persistData.version+" to your PULSE account. Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
-    } catch(e:any) {setNotice(e.message||"Could not read this file.");}
+  async function handleUpload(files:FileList|null){
+    if(!files?.length||uploadingFiles)return;
+    const selected=Array.from(files),errors:string[]=[];
+    setUploadingFiles(true);setUploadErrors([]);
+    try{
+      let completed=0;
+      for(let i=0;i<selected.length;i++){
+        const file=selected[i],name=file.name.toLowerCase();
+        setUploadProgress({file:file.name,current:i+1,total:selected.length,percent:0});
+        try{
+          if(!/\.(csv|xlsx|xls|json)$/.test(name))throw new Error("Unsupported file type. Use CSV, Excel or JSON.");
+          let raw:RowData[]=[];
+          if(name.endsWith(".csv")){
+            const parsed=await new Promise<Papa.ParseResult<RowData>>((resolve,reject)=>Papa.parse<RowData>(file,{header:true,skipEmptyLines:true,complete:resolve,error:reject}));
+            if(parsed.errors.length)throw new Error(parsed.errors[0].message);
+            raw=parsed.data;
+          }else if(name.endsWith(".xlsx")||name.endsWith(".xls")){
+            const book=XLSX.read(await file.arrayBuffer(),{type:"array"});
+            if(!book.SheetNames.length)throw new Error("Workbook has no worksheets.");
+            raw=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{defval:""}) as RowData[];
+          }else{
+            const json=JSON.parse(await file.text());
+            raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
+          }
+          if(!Array.isArray(raw)||!raw.length||!raw[0]||typeof raw[0]!=="object"||Array.isArray(raw[0]))throw new Error("No tabular records with headers were found.");
+          if(raw.length>25000)throw new Error("File exceeds 25,000 rows.");
+          const profile=profileDataset(raw,file.name);
+          const normalized=raw.map((row,j)=>normalizeRow(row,j,profile.metric,profile.dateColumn)).filter(Boolean) as Order[];
+          if(!normalized.length)throw new Error("No readable rows after parsing.");
+          profile.rowCount=normalized.length;
+          const body=JSON.stringify({name:file.name,fileName:file.name,contentType:file.type||"application/octet-stream",records:raw,profile});
+          if(new Blob([body]).size>3500000)throw new Error("Saved upload exceeds 3.5 MB.");
+          const saved=await new Promise<any>((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();xhr.open("POST","/api/datasets");xhr.withCredentials=true;xhr.setRequestHeader("Content-Type","application/json");
+            xhr.upload.onprogress=e=>{if(e.lengthComputable)setUploadProgress({file:file.name,current:i+1,total:selected.length,percent:Math.round(e.loaded/e.total*100)});};
+            xhr.onerror=()=>reject(new Error("Network error while saving."));
+            xhr.onload=()=>{let data:any={};try{data=JSON.parse(xhr.responseText||"{}");}catch{}if(xhr.status<200||xhr.status>=300)reject(new Error(data.error||"Save failed."));else resolve(data);};
+            xhr.send(body);
+          });
+          completed++;
+          const listResponse=await fetch("/api/datasets?list=1",{credentials:"same-origin"});
+          const listData=await listResponse.json();
+          setDatasetLibrary(Array.isArray(listData.datasets)?listData.datasets:[]);
+          if(i===selected.length-1||completed===selected.length){
+            const match=(listData.datasets||[]).find((item:any)=>item.id===saved.datasetId);
+            if(match){
+              const restore=await fetch("/api/datasets?datasetId="+encodeURIComponent(saved.datasetId),{credentials:"same-origin"});
+              const restored=await restore.json();
+              if(restore.ok&&restored.dataset){
+                const p=profileDataset(restored.dataset.records,restored.dataset.fileName||restored.dataset.name);
+                const rows=restored.dataset.records.map((row:any,j:number)=>normalizeRow(row,j,p.metric,p.dateColumn)).filter(Boolean) as Order[];
+                if(rows.length){p.rowCount=rows.length;setDatasetProfile(p);setRows(rows);setDataset(restored.dataset.name||file.name);setDatasetVersions(restored.dataset.versions||[]);setDatasetVersion(Number(restored.dataset.version)||null);}
+              }
+            }
+          }
+        }catch(error:any){errors.push(file.name+": "+(error.message||"Upload failed."));}
+      }
+      const response=await fetch("/api/datasets?list=1",{credentials:"same-origin"}),data=await response.json();
+      setDatasetLibrary(Array.isArray(data.datasets)?data.datasets:[]);
+      setUploadErrors(errors);
+      setNotice("Uploaded "+completed+" of "+selected.length+" files. "+(errors.length?errors.length+" file(s) need attention.":"All files were saved."));
+    }catch(error:any){setUploadErrors(errors);setNotice(error.message||"Upload failed.");}
+    finally{setUploadingFiles(false);setUploadProgress({file:"",current:0,total:0,percent:0});if(fileRef.current)fileRef.current.value="";}
   }
 
 
