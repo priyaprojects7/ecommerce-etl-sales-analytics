@@ -52,8 +52,8 @@ export async function POST(request: NextRequest) {
       const headers = Array.isArray(inventoryProfile.headers) ? inventoryProfile.headers : [];
       const storeField = headers.find((field: string) => /(^|_)(store|store_id|branch|site)(_|$)/i.test(field));
       const dateField = inventoryProfile.dateColumn || null;
-      const storeCount = storeField ? Number(fields[storeField]?.uniqueCount) : null;
-      const dateCount = dateField ? Number(fields[dateField]?.uniqueCount) : null;
+      const storeCount = storeField && Number.isFinite(Number(analysis.distinct_dimensions?.[storeField])) ? Number(analysis.distinct_dimensions[storeField]) : null;
+      const dateCount = dateField && Number.isFinite(Number(analysis.distinct_dates)) ? Number(analysis.distinct_dates) : null;
       const dateValue = (value: any) => value === null || value === undefined ? null : new Date(typeof value === "number" ? value : String(value));
       const startDate = dateValue(analysis.date_min);
       const endDate = dateValue(analysis.date_max);
