@@ -54,3 +54,12 @@ test("uses elapsed calendar months when history has gaps", () => {
   assert.equal(result.forecast[0].month, "Dec 25");
   assert.ok(Math.abs(result.forecast[0].forecast - 210) < 0.001);
 });
+
+test("forecast uncertainty widens farther into the future", () => {
+  const noisy = points.map((point, index) => ({ ...point, sales: point.sales + [0, 8, -5, 12, -7, 5, -3, 9][index] }));
+  const result = buildPredictiveAnalysis(noisy);
+  assert.ok(result);
+  const widths = result.forecast.map((point) => point.upper - point.lower);
+  assert.ok(widths[1] > widths[0]);
+  assert.ok(widths[2] > widths[1]);
+});
