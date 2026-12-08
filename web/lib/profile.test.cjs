@@ -39,3 +39,29 @@ test("profiles sensitive fields and numeric parse failures without exposing valu
   assert.equal(p.quality.fields.customer_email.missingCount, 1);
   assert.ok(p.quality.warnings.some((warning) => warning.includes("personal information")));
 });
+
+test("detects day-month-year dates used by Walmart sales exports", () => {
+  const rows = [
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: "1643690.90" },
+    { Store: 1, Date: "12-02-2010", Weekly_Sales: "1641957.44" },
+    { Store: 2, Date: "19-02-2010", Weekly_Sales: "841127.55" }
+  ];
+  const p = profileDataset(rows, "Walmart_Sales.csv");
+  assert.equal(p.dateColumn, "Date");
+  assert.equal(p.metric, "Weekly_Sales");
+  assert.equal(p.orderIdColumn, null);
+});
+test("does not treat Store or Customer IDs as order identifiers", () => {
+  const p = profileDataset([
+    { Store: 1, Customer_ID: "C1", Weekly_Sales: 100 },
+    { Store: 2, Customer_ID: "C2", Weekly_Sales: 200 }
+  ]);
+  assert.equal(p.orderIdColumn, null);
+});
+test("detects actual order identifiers", () => {
+  const p = profileDataset([
+    { Order_ID: "O1", Store: 1, Sales: 100 },
+    { Order_ID: "O2", Store: 1, Sales: 200 }
+  ]);
+  assert.equal(p.orderIdColumn, "Order_ID");
+});
