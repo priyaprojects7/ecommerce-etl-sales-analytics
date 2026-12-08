@@ -65,3 +65,13 @@ test("detects actual order identifiers", () => {
   ]);
   assert.equal(p.orderIdColumn, "Order_ID");
 });
+
+test("does not interpret numeric store identifiers as dates", () => {
+  const p = profileDataset([
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: 1643690.90 },
+    { Store: 2, Date: "12-02-2010", Weekly_Sales: 1641957.44 },
+    { Store: 3, Date: "19-02-2010", Weekly_Sales: 1611968.17 }
+  ], "Walmart_Sales.csv");
+  assert.equal(p.dateColumn, "Date");
+  assert.equal(p.quality.fields.Date.dateParseFailures, 0);
+});
