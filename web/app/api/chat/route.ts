@@ -25,9 +25,11 @@ export async function POST(request: NextRequest) {
     const hasProductField = headers.some((field) => /(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(field));
     const hasOrderField = Boolean(requestedProfile.orderIdColumn);
     const normalizedQuestion = question.toLowerCase();
+    const availableBreakdown = Array.isArray(requestedProfile.dimensionColumns) && requestedProfile.dimensionColumns.length ? requestedProfile.dimensionColumns[0] : null;
+    const primaryMeasure = requestedProfile.metric && requestedProfile.metric !== "Record count" ? String(requestedProfile.metric) : null;
     if (/\b(products?|sku|items?)\b/.test(normalizedQuestion) && !hasProductField) {
       return NextResponse.json({
-        answer: "I can't rank products from this dataset because it has no product, item, or SKU column. The available breakdown is by Store, and I can rank stores by Weekly_Sales instead.",
+        answer: "I can't rank products from this dataset because it has no product, item, or SKU column." + (availableBreakdown && primaryMeasure ? " I can rank " + availableBreakdown + " by " + primaryMeasure + " instead." : ""),
         insight: "This file contains store-level weekly sales. It does not identify individual products.",
         chart: null, charts: [],
         evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), metric: { sourceColumn: requestedProfile.metric || null, aggregation: "sum", approved: false }, status: "detected-field-only" }
