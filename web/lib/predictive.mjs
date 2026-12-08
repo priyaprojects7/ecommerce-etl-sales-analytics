@@ -46,7 +46,6 @@ export function buildPredictiveAnalysis(points, horizon = 3) {
   const fitted = values.map((_, index) => intercept + slope * xValues[index]);
   const residuals = values.map((value, index) => value - fitted[index]);
   const residualScale = Math.sqrt(residuals.reduce((sum, value) => sum + value ** 2, 0) / Math.max(1, count - 2));
-  const rangeWidth = 1.96 * residualScale;
   const deviations = values.map((value, index) => value - fitted[index]);
   const residualMedian = median(deviations);
   const mad = median(deviations.map((value) => Math.abs(value - residualMedian)));
@@ -68,7 +67,13 @@ export function buildPredictiveAnalysis(points, horizon = 3) {
     const step = index + 1;
     const date = new Date(lastDate.getFullYear(), lastDate.getMonth() + step, 1);
     const lastMonthPosition = xValues[count - 1];
-    const estimate = Math.max(0, intercept + slope * (lastMonthPosition + step));
+    const futureX = lastMonthPosition + step;
+    const estimate = Math.max(0, intercept + slope * futureX);
+    // Approximate a prediction interval; uncertainty widens farther from the
+    // center of the observed time range instead of staying artificially flat.
+    const leverage = denominator > 0 ? (futureX - xMean) ** 2 / denominator : 0;
+    const predictionError = residualScale * Math.sqrt(1 + 1 / count + leverage);
+    const rangeWidth = 1.96 * predictionError;
     return {
       month: periodLabel(date),
       sortKey: date.getTime(),
