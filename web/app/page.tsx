@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { buildGeneratedChartData } from "../lib/analytics";
-import { profileDataset } from "../lib/profile";
+import { profileDataset, parseDateValue } from "../lib/profile";
 import { buildSemanticModel } from "../lib/semantic";
 import { buildChangeInvestigation } from "../lib/investigation";
 import { authClient } from "../lib/auth-client";
@@ -55,7 +55,7 @@ const nav = [
   { label: "Reports", icon: FileSpreadsheet },
 ];
 
-function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null): Order | null {
+function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null, preferredDateColumn?: string | null): Order | null {
   const entries=Object.entries(raw).filter(([k,v])=>k.trim()!==""&&v!==null&&v!==undefined&&String(v).trim()!=="");
   if(!entries.length) return null;
   const keyMap=Object.keys(raw).reduce((acc,k)=>{acc[k.toLowerCase().replace(/[^a-z0-9]/g,"")]=k;return acc;},{} as Record<string,string>);
@@ -68,11 +68,9 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
     if(!/^-?\d+(\.\d+)?$/.test(cleaned))return null;
     const n=Number(cleaned);return Number.isFinite(n)?n:null;
   };
-  const dateKey=Object.keys(raw).find(k=>/(^|_)(date|time|timestamp|datetime|week|month|period)(_|$)/i.test(k)||/date|timestamp/i.test(k));
+  const dateKey=preferredDateColumn || Object.keys(raw).find(k=>/(^|_)(date|time|timestamp|datetime|week|month|period)(_|$)/i.test(k)||/date|timestamp/i.test(k));
   const dateRaw=dateKey?raw[dateKey]:find("order_date","date","timestamp","created_at","week");
-  let parsedDate:Date|null=null;
-  if(typeof dateRaw==="number"&&dateRaw>20000&&dateRaw<80000){const parts=XLSX.SSF.parse_date_code(dateRaw);if(parts)parsedDate=new Date(parts.y,parts.m-1,parts.d,parts.H,parts.M,parts.S);}
-  else if(dateRaw!==undefined){const d=new Date(dateRaw);if(!Number.isNaN(d.getTime()))parsedDate=d;}
+  const parsedDate=parseDateValue(dateRaw);
   const numericKeys=entries.filter(([k])=>k!==dateKey).map(([k,v])=>({key:k,values:parseNumber(v)===null?[]:[parseNumber(v)!],score:0}));
   const measureWords=/(sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age)/i;
   const excludedWords=/(^|_)(id|code|zip|postal|year|month|day|flag|index|number|store|employee|student|patient)(_|$)/i;
@@ -85,7 +83,8 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
   const measureValue=measure?(parseNumber(raw[measure])??0):1;
   const quantityRaw=find("quantity","qty","units_sold","units","item_quantity");
   const qty=Math.max(0,parseNumber(quantityRaw)??1);
-  const id=String(find("order_id","employee_id","student_id","patient_id","store","customer_id","invoice_id","transaction_id","id")??"ROW-"+(i+1));
+  // Store, customer, and employee IDs identify entities, not transactions.
+  const id=String(find("order_id","invoice_id","transaction_id","receipt_id","id")??"ROW-"+(i+1));
   const categoricalKeys=entries.filter(([k])=>k!==dateKey&&k!==measure&&!numericKeys.some(n=>n.key===k)).map(([k])=>k);
   const identifierKeys=entries.filter(([k])=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code)(_|$)/i.test(k)).map(([k])=>k);
   const dimensionKeys=[...new Set([...categoricalKeys,...identifierKeys])].filter(k=>!/(employee.?name|student.?name|patient.?name|customer.?name|(^|_)id(_|$)|identifier|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(k));
@@ -174,7 +173,7 @@ export default function Home() {
         if(cancelled||!data.dataset||!Array.isArray(data.dataset.records)||!data.dataset.records.length)return;
         const restored=data.dataset;
         const restoredProfile=profileDataset(restored.records,restored.fileName||restored.name);
-        const restoredRows=restored.records.map((row:any,i:number)=>normalizeRow(row,i,restoredProfile.metric)).filter(Boolean) as Order[];
+        const restoredRows=restored.records.map((row:any,i:number)=>normalizeRow(row,i,restoredProfile.metric,restoredProfile.dateColumn)).filter(Boolean) as Order[];
         if(!restoredRows.length)return;
         restoredProfile.rowCount=restoredRows.length;
         setDatasetProfile(restoredProfile);setRows(restoredRows);setDataset(restored.name||restored.fileName||"Saved dataset");
@@ -231,10 +230,13 @@ export default function Home() {
     });
   },[rows,category,statusFilter,search,datasetProfile]);
   const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
-  const totalOrders = new Set(filtered.map(r=>r.id)).size;
-  const units = filtered.reduce((a,r)=>a+r.qty,0);
-  const aov = totalOrders ? totalSales/totalOrders : 0;
   const isRetailDataset = datasetProfile.kind === "Retail / sales";
+  const hasOrderIdentifier = Boolean(datasetProfile.orderIdColumn);
+  const totalOrders = hasOrderIdentifier ? new Set(filtered.map(r=>r.id)).size : filtered.length;
+  const units = filtered.reduce((a,r)=>a+r.qty,0);
+  const aov = hasOrderIdentifier && totalOrders ? totalSales/totalOrders : 0;
+  const uniquePrimaryDimension = datasetProfile.dimensionColumns?.[0];
+  const uniqueDimensionCount = uniquePrimaryDimension ? new Set(filtered.map(r=>String(r.raw?.[uniquePrimaryDimension] ?? ""))).size : 0;
   const primaryMetricLabel = String(datasetProfile.metric || "Primary measure");
   const averagePrimaryMetric = filtered.length ? totalSales/filtered.length : 0;
   const primaryMetricTotal = primaryMetricLabel === "Record count" ? filtered.length : totalSales;
@@ -284,7 +286,7 @@ export default function Home() {
       if(!raw.length||!raw[0]||typeof raw[0]!=="object") throw new Error("This file has no readable records. Check that it contains tabular rows with column headers.");
       const profile=profileDataset(raw,file.name);
       const {headers,numericColumns,dateColumn,categoricalColumns,dimensionColumns,metric:primaryMeasure,kind}=profile;
-      const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure)).filter(Boolean) as Order[];
+      const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure,dateColumn)).filter(Boolean) as Order[];
       if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
       profile.rowCount=normalized.length;
       const persistResponse=await fetch("/api/datasets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:file.name,fileName:file.name,contentType:file.type||"application/octet-stream",records:raw,profile})});
@@ -578,7 +580,7 @@ export default function Home() {
         </div>
         <div className="section-line"><span>KEY NUMBERS</span><span className="updated">Based on the current filters</span></div>
         <div className="kpi-grid">
-          {isRetailDataset?<><Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Current selection" icon={Wallet} tint="violet" spark={[]}/><Kpi title="Orders / records" value={totalOrders.toLocaleString()} change="" positive={false} note="Distinct identifiers" icon={ShoppingBag} tint="mint" spark={[]}/><Kpi title="Average per order" value={money(aov)} change="" positive={false} note="Sales divided by distinct IDs" icon={Target} tint="amber" spark={[]}/><Kpi title={hasCost?"Gross profit":"Units / records"} value={hasCost?shortMoney(profit):units.toLocaleString()} change="" positive={false} note={hasCost?"Estimated from supplied costs":"Quantity or record count"} icon={hasCost?TrendingUp:Boxes} tint="blue" spark={[]}/></>:<><Kpi title="Records" value={filtered.length.toLocaleString()} change="" positive={false} note="Rows in current selection" icon={FileSpreadsheet} tint="violet" spark={[]}/><Kpi title={primaryMetricLabel+" · total"} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={primaryMetricLabel==="Record count"?"Count of uploaded records":"Sum of detected measure"} icon={Activity} tint="mint" spark={[]}/><Kpi title={primaryMetricLabel+" · average"} value={(primaryMetricLabel==="Record count"?1:averagePrimaryMetric).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Average across records" icon={Target} tint="amber" spark={[]}/><Kpi title={"Unique "+primaryDimensionLabel} value={new Set(filtered.map(r=>r.category)).size.toLocaleString()} change="" positive={false} note="Distinct dimension values" icon={Users} tint="blue" spark={[]}/></>}
+          {isRetailDataset?<><Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Sum of the selected sales measure" icon={Wallet} tint="violet" spark={[]}/><Kpi title={hasOrderIdentifier?"Orders":"Records"} value={totalOrders.toLocaleString()} change="" positive={false} note={hasOrderIdentifier?"Distinct "+datasetProfile.orderIdColumn:"Uploaded rows; no order ID detected"} icon={hasOrderIdentifier?ShoppingBag:FileSpreadsheet} tint="mint" spark={[]}/><Kpi title={hasOrderIdentifier?"Average per order":"Average per record"} value={money(hasOrderIdentifier?aov:(filtered.length?totalSales/filtered.length:0))} change="" positive={false} note={hasOrderIdentifier?"Sales divided by distinct orders":"Sales divided by uploaded records"} icon={Target} tint="amber" spark={[]}/><Kpi title={hasCost?"Gross profit":(uniquePrimaryDimension?"Unique "+uniquePrimaryDimension:"Units / records")} value={hasCost?shortMoney(profit):(uniquePrimaryDimension?uniqueDimensionCount.toLocaleString():units.toLocaleString())} change="" positive={false} note={hasCost?"Estimated from supplied costs":(uniquePrimaryDimension?"Distinct dimension values":"Quantity or record count")} icon={hasCost?TrendingUp:uniquePrimaryDimension?Users:Boxes} tint="blue" spark={[]}/></>:<><Kpi title="Records" value={filtered.length.toLocaleString()} change="" positive={false} note="Rows in current selection" icon={FileSpreadsheet} tint="violet" spark={[]}/><Kpi title={primaryMetricLabel+" · total"} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={primaryMetricLabel==="Record count"?"Count of uploaded records":"Sum of detected measure"} icon={Activity} tint="mint" spark={[]}/><Kpi title={primaryMetricLabel+" · average"} value={(primaryMetricLabel==="Record count"?1:averagePrimaryMetric).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Average across records" icon={Target} tint="amber" spark={[]}/><Kpi title={"Unique "+primaryDimensionLabel} value={new Set(filtered.map(r=>r.category)).size.toLocaleString()} change="" positive={false} note="Distinct dimension values" icon={Users} tint="blue" spark={[]}/></>}
         </div>
         {investigation&&<div className="panel" style={{marginTop:18,padding:22}}>
           <div className="panel-head"><div><div className="panel-kicker">PULSE INVESTIGATION · DESCRIPTIVE ANALYSIS</div><h2>What changed, and where?</h2><p>Compares the latest {investigation.periodDays} days with the preceding {investigation.periodDays} days. Uses {investigation.metric} grouped by {investigation.groupBy}.</p></div><span className="chart-type-label">30-DAY COMPARISON</span></div>
