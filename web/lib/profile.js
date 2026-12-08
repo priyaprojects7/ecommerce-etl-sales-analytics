@@ -51,15 +51,15 @@ function profileDataset(rows, fileName = "") {
   const dateColumn = dateCandidates[0]?.key || null;
   const orderIdColumn = headers.find((key) => /(^|_)(order|invoice|transaction|receipt)[_-]?id($|_)/i.test(key))
     || headers.find((key) => /^id$/i.test(key)) || null;
+  const dimensionPattern = /(^|_)(store|department|team|region|branch|site|location|group|class|category|segment|flag|type)(_|$)/i;
   const numericColumns = headers.filter((key) => {
-    if (key === dateColumn) return false;
+    if (key === dateColumn || dimensionPattern.test(key)) return false;
     const values = sample.map((row) => row[key]).filter(nonEmpty);
     if (!values.length) return false;
     const count = values.filter((value) => parseNumeric(value) !== null).length;
     return count >= Math.max(2, Math.ceil(values.length * 0.5));
   });
   const categoricalColumns = headers.filter((key) => key !== dateColumn && !numericColumns.includes(key));
-  const dimensionPattern = /(^|_)(store|department|team|region|branch|site|location|group|class|category|segment|flag|type)(_|$)/i;
   const sensitivePattern = /employee.?name|student.?name|patient.?name|customer.?name|(^|_)(id|identifier|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)(_|$)/i;
   const dimensionColumns = [...new Set(categoricalColumns.filter((key) => !sensitivePattern.test(key))
     .concat(headers.filter((key) => dimensionPattern.test(key) && !sensitivePattern.test(key))))];
