@@ -39,3 +39,18 @@ test("keeps a flat series stable and forecast non-negative", () => {
   assert.equal(result.trend, "stable");
   assert.ok(result.forecast.every((point) => point.forecast >= 0 && point.lower >= 0));
 });
+
+test("uses elapsed calendar months when history has gaps", () => {
+  const spaced = [
+    { month: "Jan 25", sales: 100, sortKey: new Date(2025, 0, 1).getTime() },
+    { month: "Mar 25", sales: 120, sortKey: new Date(2025, 2, 1).getTime() },
+    { month: "May 25", sales: 140, sortKey: new Date(2025, 4, 1).getTime() },
+    { month: "Jul 25", sales: 160, sortKey: new Date(2025, 6, 1).getTime() },
+    { month: "Sep 25", sales: 180, sortKey: new Date(2025, 8, 1).getTime() },
+    { month: "Nov 25", sales: 200, sortKey: new Date(2025, 10, 1).getTime() }
+  ];
+  const result = buildPredictiveAnalysis(spaced);
+  assert.ok(result);
+  assert.equal(result.forecast[0].month, "Dec 25");
+  assert.ok(Math.abs(result.forecast[0].forecast - 210) < 0.001);
+});
