@@ -85,15 +85,39 @@ export async function POST(request: NextRequest) {
       }
     }));
     const sql = getDb();
-    await sql`INSERT INTO pulse_chat_messages
-      (workspace_id, user_id, message_id, role, content, metadata, created_at)
-      SELECT ${workspaceId}, ${session.user.id}, item.message_id, item.role, item.content,
-        COALESCE(item.metadata, '{}'::jsonb), item.created_at
-      FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) AS item(
-        message_id text, role text, content text, created_at timestamptz, metadata jsonb
+    await sql`WITH incoming AS (
+        SELECT item.message_id, item.role, item.content,
+          COALESCE(item.metadata, '{}'::jsonb) AS metadata, item.created_at
+        FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) AS item(
+          message_id text, role text, content text, created_at timestamptz, metadata jsonb
+        )
+      ), updated AS (
+        UPDATE pulse_chat_messages existing
+        SET role = incoming.role,
+            content = incoming.content,
+            metadata = incoming.metadata,
+            created_at = incoming.created_at,
+            updated_at = now()
+        FROM incoming
+        WHERE existing.workspace_id = ${workspaceId}
+          AND existing.user_id = ${session.user.id}
+          AND existing.message_id = incoming.message_id
+        RETURNING existing.message_id
+      ), inserted AS (
+        INSERT INTO pulse_chat_messages
+          (workspace_id, user_id, message_id, role, content, metadata, created_at)
+        SELECT ${workspaceId}, ${session.user.id}, incoming.message_id, incoming.role,
+          incoming.content, incoming.metadata, incoming.created_at
+        FROM incoming
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pulse_chat_messages existing
+          WHERE existing.workspace_id = ${workspaceId}
+            AND existing.user_id = ${session.user.id}
+            AND existing.message_id = incoming.message_id
+        )
+        RETURNING message_id
       )
-      ON CONFLICT (workspace_id, user_id, message_id) DO UPDATE SET
-        content = EXCLUDED.content, metadata = EXCLUDED.metadata, updated_at = now()`;
+      SELECT (SELECT COUNT(*) FROM updated) + (SELECT COUNT(*) FROM inserted) AS saved_count`;
     return NextResponse.json({ saved: true, count: payload.length });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to save your conversation." }, { status: 500 });
