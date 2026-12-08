@@ -271,7 +271,7 @@ export default function Home() {
     return [...m.values()].sort((a,b)=>b.sales-a.sales).slice(0,6);
   },[filtered,datasetProfile]);
   const recent = [...filtered].sort((a,b)=>b.date.getTime()-a.date.getTime()).slice(0,7);
-  const recentColumns = (datasetProfile.headers||[]).filter((key:string)=>key in (recent[0]?.raw||{})).slice(0,6);
+  const recentColumns = (datasetProfile.headers||[]).filter((key:string)=>key in (recent[0]?.raw||{}));
   const dimensionName = uniquePrimaryDimension || "group";
   const hasProductField = (datasetProfile.headers||[]).some((k:string)=>/(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(k));
   const customerPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,orders:Set<string>}>();filtered.forEach(r=>{const v=m.get(r.customer)||{name:r.customer,sales:0,orders:new Set<string>()};v.sales+=r.sales;v.orders.add(r.id);m.set(r.customer,v);});return [...m.values()].map(v=>({...v,orders:v.orders.size})).sort((a,b)=>b.sales-a.sales).slice(0,20);},[filtered]);
@@ -313,7 +313,7 @@ export default function Home() {
       setDatasetVersions(prev=>dataset===file.name?[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(persistData.version))].slice(0,50):[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()}]);
       setRange("All time");setCategory("All categories");setSearch("");
       const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
-      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!categoricalColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
+      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!dimensionColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
       setNotice("Saved dataset version "+persistData.version+" to your PULSE account. Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
     } catch(e:any) {setNotice(e.message||"Could not read this file.");}
   }
@@ -608,7 +608,7 @@ export default function Home() {
             <Kpi title="Latest period" value={investigation.current.total.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={new Date(investigation.current.start).toLocaleDateString()+" – "+new Date(investigation.current.end).toLocaleDateString()} icon={Activity} tint="mint" spark={[]}/>
             <Kpi title="Net change" value={(investigation.change>0?"+":"")+investigation.change.toLocaleString(undefined,{maximumFractionDigits:2})} change={investigation.changePercent===null?"% unavailable":(investigation.changePercent>0?"+":"")+investigation.changePercent.toFixed(1)+"%"} positive={investigation.change>=0} note="Period-over-period difference" icon={TrendingUp} tint="amber" spark={[]}/>
           </div>
-          <h3 style={{marginTop:20}}>Largest group contributions</h3>
+          <h3 style={{marginTop:20}}>Largest {investigation.groupBy} contributions</h3>
           <div className="table-wrap"><table><thead><tr><th>{investigation.groupBy}</th><th>Previous</th><th>Latest</th><th>Contribution to change</th></tr></thead><tbody>
             {investigation.drivers.map((driver:any)=><tr key={driver.name}><td>{driver.name}</td><td>{driver.previous.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{driver.current.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td style={{color:driver.contribution>=0?"#64c7b5":"#f28c9d"}}>{driver.contribution>0?"+":""}{driver.contribution.toLocaleString(undefined,{maximumFractionDigits:2})}{driver.contributionShare===null?"":" ("+driver.contributionShare.toFixed(1)+"% of net change)"}</td></tr>)}
           </tbody></table></div>
