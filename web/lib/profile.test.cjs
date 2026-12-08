@@ -97,3 +97,17 @@ test("prefers sales over contextual numeric columns regardless of header order",
   ];
   assert.equal(profileDataset(rows).metric, "Weekly_Sales");
 });
+
+
+test("treats numeric Store identifiers as dimensions, not numeric measures", () => {
+  const rows = [
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: 1000, CPI: 211.1 },
+    { Store: 2, Date: "12-02-2010", Weekly_Sales: 2000, CPI: 211.2 },
+    { Store: 1, Date: "19-02-2010", Weekly_Sales: 3000, CPI: 211.3 }
+  ];
+  const p = profileDataset(rows, "Walmart_Sales.csv");
+  assert.ok(!p.numericColumns.includes("Store"));
+  assert.ok(p.dimensionColumns.includes("Store"));
+  assert.equal(p.metric, "Weekly_Sales");
+  assert.equal(p.quality.fields.Store.uniqueCount, 2);
+});
