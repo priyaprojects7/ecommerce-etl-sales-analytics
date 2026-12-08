@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     }
     if (/\b(number of orders|order count|orders|average order value|\baov\b)\b/.test(normalizedQuestion) && !hasOrderField) {
       return NextResponse.json({
-        answer: "I can't calculate order counts or average order value because this dataset has no order ID. It contains 6,435 store-week records, so I can calculate sales per record instead.",
+        answer: "I can't calculate order counts or average order value because this dataset has no order ID. It contains " + Number(analysis.records).toLocaleString() + " records in the current selection, so I can calculate the measure per record instead.",
         insight: "Store identifiers are not transaction identifiers. Treating them as orders would produce an incorrect result.",
         chart: null, charts: [],
         evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), metric: { sourceColumn: requestedProfile.metric || null, aggregation: "sum", approved: false }, status: "detected-field-only" }
