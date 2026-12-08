@@ -149,6 +149,11 @@ export default function Home() {
   const [whatIf,setWhatIf] = useState(8);
   const [metric,setMetric] = useState("Sales");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [datasetLibrary,setDatasetLibrary] = useState<any[]>([]);
+  const [libraryOpen,setLibraryOpen] = useState(false);
+  const [uploadingFiles,setUploadingFiles] = useState(false);
+  const [uploadProgress,setUploadProgress] = useState({file:"",current:0,total:0,percent:0});
+  const [uploadErrors,setUploadErrors] = useState<string[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const speechRecognitionRef = useRef<any>(null);
   useEffect(()=>{
