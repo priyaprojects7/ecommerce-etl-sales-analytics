@@ -81,7 +81,9 @@ export async function POST(request: NextRequest) {
       created_at: Number.isFinite(new Date(m.createdAt).getTime()) ? new Date(m.createdAt).toISOString() : new Date().toISOString(),
       metadata: {
         chart: m.chart || null, charts: Array.isArray(m.charts) ? m.charts : [],
-        insight: String(m.insight || "").slice(0,4000), evidence: m.evidence || null
+        insight: String(m.insight || "").slice(0,4000), evidence: m.evidence || null,
+        conversationId: String(m.conversationId || "legacy").slice(0,160),
+        datasetName: String(m.datasetName || "").slice(0,240)
       }
     }));
     const sql = getDb();
