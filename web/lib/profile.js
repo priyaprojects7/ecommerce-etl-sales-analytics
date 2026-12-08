@@ -66,7 +66,21 @@ function profileDataset(rows, fileName = "") {
   const excluded = /(^|_)(id|code|zip|postal|year|month|day|flag|index|number)(_|$)/i;
   const measureWords = /sales|revenue|amount|total|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|price|cost|quantity|units|hours|attendance|visits|views|clicks|traffic|spend|expense|balance|temperature|fuel|cpi|unemployment|value|count|duration|distance|weight|height|age|weekly_sales/i;
   const candidates = numericColumns.filter((key) => !excluded.test(key));
-  const primaryMeasure = candidates.find((key) => measureWords.test(key)) || candidates[0] || null;
+  // Prefer an actual business outcome measure over contextual numeric fields.
+  // In Walmart weekly-sales exports, CPI, Fuel_Price, Temperature and
+  // Unemployment are explanatory variables; Weekly_Sales is the measure to sum.
+  const primaryMeasureScore = (key) => {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    if (/^(weekly_)?(gross_|net_|total_)?sales$/.test(normalized) || /(^|_)weekly_sales($|_)/.test(normalized)) return 1200;
+    if (/(^|_)(revenue|gross_amount|net_amount|total_amount|amount|profit|income|salary|wage|score|rating|performance|productivity|grade|marks|attendance|visits|views|clicks|traffic|spend|expense|balance|quantity|units_sold|item_quantity)($|_)/.test(normalized)) return 1000;
+    if (/(^|_)(price|cost|value|count|duration|distance|weight|height|age)($|_)/.test(normalized)) return 500;
+    if (/(^|_)(cpi|fuel_price|temperature|unemployment|holiday_flag|index)($|_)/.test(normalized)) return 100;
+    return measureWords.test(key) ? 300 : 0;
+  };
+  const primaryMeasure = candidates
+    .slice()
+    .sort((a, b) => primaryMeasureScore(b) - primaryMeasureScore(a) ||
+      numericColumns.indexOf(a) - numericColumns.indexOf(b))[0] || null;
   const duplicateRows = rows.length - new Set(rows.map((row) => JSON.stringify(row))).size;
   const missingCells = rows.reduce((sum, row) => sum + headers.filter((key) => !nonEmpty(row[key])).length, 0);
   const totalCells = rows.length * headers.length;
