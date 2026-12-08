@@ -8,13 +8,33 @@ const parseNumeric = (value) => {
   const number = Number(cleaned);
   return Number.isFinite(number) ? number : null;
 };
-const isDateLike = (value) => {
-  if (value instanceof Date) return !Number.isNaN(value.getTime());
-  if (typeof value === "number") return value > 20000 && value < 80000;
-  if (value === null || value === undefined || String(value).trim() === "") return false;
+const parseDateValue = (value) => {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  if (typeof value === "number" || /^\\d+(\\.\\d+)?$/.test(String(value).trim())) {
+    const serial = Number(value);
+    if (serial >= 20000 && serial <= 80000) {
+      const date = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+  }
   const text = String(value).trim();
-  return /[-/T:]/.test(text) && !Number.isNaN(Date.parse(text));
+  const iso = text.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[T ].*)?$/);
+  if (iso) {
+    const date = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    return date.getFullYear() === Number(iso[1]) && date.getMonth() === Number(iso[2]) - 1 && date.getDate() === Number(iso[3]) ? date : null;
+  }
+  // Walmart and several operational exports use day-month-year (DD-MM-YYYY).
+  const dmy = text.match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]), month = Number(dmy[2]), year = Number(dmy[3]);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
+const isDateLike = (value) => parseDateValue(value) !== null;
 function profileDataset(rows, fileName = "") {
   const headers = [...new Set(rows.flatMap((row) => Object.keys(row || {})))];
   const sample = rows.slice(0, Math.min(rows.length, 500));
@@ -27,6 +47,8 @@ function profileDataset(rows, fileName = "") {
   }).filter((item) => item.count && ((item.named && item.ratio >= 0.5) || item.ratio >= 0.8))
     .sort((a, b) => Number(b.named) - Number(a.named) || b.ratio - a.ratio);
   const dateColumn = dateCandidates[0]?.key || null;
+  const orderIdColumn = headers.find((key) => /(^|_)(order|invoice|transaction|receipt)[_-]?id($|_)/i.test(key))
+    || headers.find((key) => /^id$/i.test(key)) || null;
   const numericColumns = headers.filter((key) => {
     if (key === dateColumn) return false;
     const values = sample.map((row) => row[key]).filter(nonEmpty);
@@ -74,7 +96,7 @@ function profileDataset(rows, fileName = "") {
     : /stock|portfolio|investment|transaction|expense|budget/.test(searchable) ? "Finance"
     : /sales|revenue|order|retail|store|product/.test(searchable) ? "Retail / sales" : "General dataset";
   return { kind, metric: primaryMeasure || "Record count", numericColumns, categoricalColumns,
-    dimensionColumns, dateColumn, statusColumn, rowCount: rows.length, fieldCount: headers.length, headers,
+    dimensionColumns, dateColumn, orderIdColumn, statusColumn, rowCount: rows.length, fieldCount: headers.length, headers,
     quality: { duplicateRows, missingCells, missingPercent: totalCells ? Number((missingCells / totalCells * 100).toFixed(1)) : 0, fields: fieldQuality, likelyKeyColumns, sensitiveColumns, warnings: qualityWarnings } };
 }
-module.exports = { profileDataset, parseNumeric };
+module.exports = { profileDataset, parseNumeric, parseDateValue };
