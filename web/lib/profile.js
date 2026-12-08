@@ -11,7 +11,7 @@ const parseNumeric = (value) => {
 const parseDateValue = (value) => {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   if (value === null || value === undefined || String(value).trim() === "") return null;
-  if (typeof value === "number" || /^\\d+(\\.\\d+)?$/.test(String(value).trim())) {
+  if (typeof value === "number" || /^\d+(?:\.\d+)?$/.test(String(value).trim())) {
     const serial = Number(value);
     if (serial >= 20000 && serial <= 80000) {
       const date = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
@@ -19,18 +19,20 @@ const parseDateValue = (value) => {
     }
   }
   const text = String(value).trim();
-  const iso = text.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[T ].*)?$/);
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/);
   if (iso) {
     const date = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
     return date.getFullYear() === Number(iso[1]) && date.getMonth() === Number(iso[2]) - 1 && date.getDate() === Number(iso[3]) ? date : null;
   }
   // Walmart and several operational exports use day-month-year (DD-MM-YYYY).
-  const dmy = text.match(/^(\\d{1,2})-(\\d{1,2})-(\\d{4})$/);
+  const dmy = text.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
   if (dmy) {
     const day = Number(dmy[1]), month = Number(dmy[2]), year = Number(dmy[3]);
     const date = new Date(year, month - 1, day);
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
   }
+  // Numeric identifiers such as Store=1 must never be interpreted as dates.
+  if (/^\d+(\.\d+)?$/.test(text)) return null;
   const parsed = new Date(text);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };

@@ -89,7 +89,7 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null,
   const identifierKeys=entries.filter(([k])=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code)(_|$)/i.test(k)).map(([k])=>k);
   const dimensionKeys=[...new Set([...categoricalKeys,...identifierKeys])].filter(k=>!/(employee.?name|student.?name|patient.?name|customer.?name|(^|_)id(_|$)|identifier|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(k));
   const categoryKey=dimensionKeys.find(k=>/(department|category|team|region|segment|class|group|type|store)/i.test(k))||dimensionKeys[0];
-  const productKey=dimensionKeys.find(k=>k!==categoryKey&&/(product|role|job|subject|course|item|title|position|holiday|shift)/i.test(k))||dimensionKeys.find(k=>k!==categoryKey);
+  const productKey=dimensionKeys.find(k=>/(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(k))||null;
   const customerKey=categoricalKeys.find(k=>/(employee|student|patient|customer|person|name)/i.test(k));
   const locationKey=categoricalKeys.find(k=>/(city|location|store|region|country|site|branch)/i.test(k));
   const statusKey=Object.keys(raw).find(k=>/(status|outcome|result|state|active|approved)/i.test(k));
@@ -254,9 +254,10 @@ export default function Home() {
     return [...m.entries()].map(([name,value])=>({name,value:Math.round(value)})).sort((a,b)=>b.value-a.value);
   },[filtered]);
   const topProducts = useMemo(()=>{
+    if(!datasetProfile.headers?.some((k:string)=>/(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(k))) return [];
     const m=new Map<string,{name:string,sales:number,units:number}>();filtered.forEach(r=>{const v=m.get(r.product)||{name:r.product,sales:0,units:0};v.sales+=r.sales;v.units+=r.qty;m.set(r.product,v);});
     return [...m.values()].sort((a,b)=>b.sales-a.sales).slice(0,6);
-  },[filtered]);
+  },[filtered,datasetProfile]);
   const recent = [...filtered].sort((a,b)=>b.date.getTime()-a.date.getTime()).slice(0,7);
   const customerPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,orders:Set<string>}>();filtered.forEach(r=>{const v=m.get(r.customer)||{name:r.customer,sales:0,orders:new Set<string>()};v.sales+=r.sales;v.orders.add(r.id);m.set(r.customer,v);});return [...m.values()].map(v=>({...v,orders:v.orders.size})).sort((a,b)=>b.sales-a.sales).slice(0,20);},[filtered]);
   const cityPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,orders:Set<string>}>();filtered.forEach(r=>{const v=m.get(r.city)||{name:r.city,sales:0,orders:new Set<string>()};v.sales+=r.sales;v.orders.add(r.id);m.set(r.city,v);});return [...m.values()].map(v=>({...v,orders:v.orders.size})).sort((a,b)=>b.sales-a.sales);},[filtered]);
@@ -597,8 +598,8 @@ export default function Home() {
         </div>}
         <div className="grid-main">
           <div className="panel revenue-panel">
-            <div className="panel-head"><div><div className="panel-kicker">{isRetailDataset?"REVENUE OVER TIME":(primaryMetricLabel+" OVER TIME").toUpperCase()}</div><h2>{isRetailDataset?"Sales performance":"Measure trend"}</h2><p>Track how {isRetailDataset?"sales":primaryMetricLabel} changes across the selected period.</p></div><div className="panel-actions"><select value={metric} onChange={e=>setMetric(e.target.value)}><option>Sales</option><option>Orders</option></select><button className="dots">···</button></div></div>
-            <div className="chart-legend"><span><i className="legend-violet"/> {isRetailDataset?"Sales":primaryMetricLabel}</span><span><i className="legend-mint"/> Orders</span></div>
+            <div className="panel-head"><div><div className="panel-kicker">{isRetailDataset?"REVENUE OVER TIME":(primaryMetricLabel+" OVER TIME").toUpperCase()}</div><h2>{isRetailDataset?"Sales performance":"Measure trend"}</h2><p>Track how {isRetailDataset?"sales":primaryMetricLabel} changes across the selected period.</p></div><div className="panel-actions"><select value={hasOrderIdentifier?(metric==="Orders"?"Orders":"Sales"):"Sales"} onChange={e=>setMetric(e.target.value)}><option>Sales</option>{hasOrderIdentifier&&<option>Orders</option>}</select><button className="dots">···</button></div></div>
+            <div className="chart-legend"><span><i className="legend-violet"/> {isRetailDataset?"Sales":primaryMetricLabel}</span>{hasOrderIdentifier&&<span><i className="legend-mint"/> Orders</span>}</div>
             <div className="revenue-chart"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={monthly} margin={{top:10,right:8,left:0,bottom:0}}><defs><linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#9B8AFB" stopOpacity={.28}/><stop offset="95%" stopColor="#9B8AFB" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#292B38" vertical={false}/><XAxis dataKey="month" tick={{fill:"#85899B",fontSize:11}} axisLine={false} tickLine={false}/><YAxis tickFormatter={v=>metric==="Sales"?shortMoney(v):v} tick={{fill:"#85899B",fontSize:11}} axisLine={false} tickLine={false} width={54}/><Tooltip contentStyle={{background:"#171923",border:"1px solid #343747",borderRadius:12,color:"#fff"}} formatter={(v:any)=>metric==="Sales"?money(v):v}/>{metric==="Sales"?<Area type="monotone" dataKey="sales" stroke="#9B8AFB" strokeWidth={2.5} fill="url(#salesFill)" activeDot={{r:5,fill:"#B5A9FF"}}/>:<Line type="monotone" dataKey="orders" stroke="#64C7B5" strokeWidth={2.5} dot={false} activeDot={{r:5}}/>}</ComposedChart></ResponsiveContainer></div>
             <div className="chart-foot"><span>Showing {filtered.length.toLocaleString()} records in current view</span><span className="chart-link" onClick={()=>setActive("Trends & metrics")}>View sales report <ChevronRight size={13}/></span></div>
           </div>
