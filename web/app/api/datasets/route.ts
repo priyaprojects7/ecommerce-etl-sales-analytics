@@ -108,10 +108,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  let stage = "configuration";
+  const buildCommit = process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "unknown";
   try {
-    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+    if (!process.env.DATABASE_URL || !process.env.BETTER_AUTH_SECRET) return NextResponse.json({ error: "Authentication is not configured.", stage, buildCommit }, { status: 503 });
+    stage = "authentication";
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session?.user) return NextResponse.json({ error: "Please sign in to save a dataset." }, { status: 401 });
+    stage = "request parsing";
     const body = await request.json();
     const name = String(body.name || body.fileName || "Uploaded dataset").trim().slice(0, 240);
     const fileName = String(body.fileName || name).trim().slice(0, 240);
@@ -123,10 +127,12 @@ export async function POST(request: NextRequest) {
     const serialized = JSON.stringify(records);
     const bytes = Buffer.byteLength(serialized, "utf8");
     if (bytes > 3500000) return NextResponse.json({ error: "This dataset is too large for the current database upload path (3.5 MB limit). Split the file into smaller uploads or use a dedicated object-storage integration." }, { status: 413 });
+    stage = "workspace lookup or creation";
     const workspaceId = await getUserWorkspace(session.user.id);
-    if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh and try again." }, { status: 409 });
+    if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh and try again.", stage, buildCommit }, { status: 409 });
     const hash = createHash("sha256").update(serialized).digest("hex");
     const sql = getDb();
+    stage = "dataset, version, and record inserts";
     const rows = await sql`WITH dataset AS (
         INSERT INTO pulse_datasets
           (workspace_id, name, source_type, original_file_name, content_type, row_count, column_names, profile, quality_report, status)
@@ -153,9 +159,13 @@ export async function POST(request: NextRequest) {
       FROM version v INNER JOIN stored s ON s.dataset_version_id = v.id`;
     const saved: any = rows[0];
     if (!saved) throw new Error("The dataset version could not be stored.");
-    return NextResponse.json({ saved: true, datasetId: saved.dataset_id, versionId: saved.version_id, version: Number(saved.version_number), rowCount: records.length, bytes }, { status: 201 });
+    return NextResponse.json({ saved: true, datasetId: saved.dataset_id, versionId: saved.version_id, version: Number(saved.version_number), rowCount: records.length, bytes, buildCommit }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to save this dataset." }, { status: 500 });
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "Unable to save this dataset.",
+      stage,
+      buildCommit
+    }, { status: 500 });
   }
 }
 
