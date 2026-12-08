@@ -11,7 +11,7 @@ const parseNumeric = (value) => {
 const parseDateValue = (value) => {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   if (value === null || value === undefined || String(value).trim() === "") return null;
-  if (typeof value === "number" || /^\d+(\\.\d+)?$/.test(String(value).trim())) {
+  if (typeof value === "number" || /^\d+(?:\.\d+)?$/.test(String(value).trim())) {
     const serial = Number(value);
     if (serial >= 20000 && serial <= 80000) {
       const date = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
