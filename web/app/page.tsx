@@ -360,6 +360,8 @@ export default function Home() {
     });
     return {
       records:filtered.length,
+      distinct_dates:new Set(filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.toISOString().slice(0,10))).size,
+      distinct_dimensions:Object.fromEntries((datasetProfile.dimensionColumns||[]).map((key:string)=>[key,new Set(filtered.map(r=>String(r.raw?.[key]??"Missing"))).size])),
       date_min:filtered.some(r=>r.date.getTime()>0)?Math.min(...filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.getTime())):null,
       date_max:filtered.some(r=>r.date.getTime()>0)?Math.max(...filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.getTime())):null,
       distinct_orders:datasetProfile.orderIdColumn?new Set(filtered.map(r=>r.id)).size:null,
