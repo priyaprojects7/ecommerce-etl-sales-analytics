@@ -7,6 +7,7 @@ import { buildGeneratedChartData } from "../lib/analytics";
 import { profileDataset, parseDateValue } from "../lib/profile";
 import { buildSemanticModel } from "../lib/semantic";
 import { buildChangeInvestigation } from "../lib/investigation";
+import { buildPredictiveAnalysis } from "../lib/predictive";
 import { authClient } from "../lib/auth-client";
 import AuthScreen from "../components/auth-screen";
 import {
@@ -52,6 +53,7 @@ const nav = [
   { label: "Dimensions", icon: Target },
   { label: "Explore data", icon: Activity },
   { label: "Scenario analysis", icon: Zap, section: "ANALYSIS" },
+  { label: "Predictive intelligence", icon: TrendingUp },
   { label: "Reports", icon: FileSpreadsheet },
 ];
 
@@ -261,6 +263,7 @@ export default function Home() {
     filtered.filter(r=>r.date.getTime()>0).forEach(r=>{const sortKey=new Date(r.date.getFullYear(),r.date.getMonth(),1).getTime();const month=r.date.toLocaleString("en-US",{month:"short",year:"2-digit"});if(!grouped.has(month))grouped.set(month,{month,sales:0,orders:new Set(),sortKey});const v=grouped.get(month)!;v.sales+=r.sales;v.orders.add(r.id);});
     return [...grouped.values()].map(v=>({month:v.month,sales:Math.round(v.sales),orders:v.orders.size,sortKey:v.sortKey})).sort((a,b)=>a.sortKey-b.sortKey);
   },[filtered]);
+  const predictiveAnalysis = useMemo(()=>buildPredictiveAnalysis(monthly),[monthly]);
   const categoryData = useMemo(()=>{
     const m=new Map<string,number>();filtered.forEach(r=>m.set(r.category,(m.get(r.category)||0)+r.sales));
     return [...m.entries()].map(([name,value])=>({name,value:Math.round(value)})).sort((a,b)=>b.value-a.value);
@@ -584,6 +587,36 @@ export default function Home() {
           {active==="Dimensions"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">DIMENSION PROFILE</div><h2>Detected categories and groups</h2><p>Values are aggregated by each recognized dimension. Personal identifiers are excluded from AI summaries.</p>{Object.entries(chatAnalysis.dimension_summary).map(([key,values]:any)=><div key={key} style={{marginTop:18}}><h3>{key}</h3><div className="table-wrap"><table><thead><tr><th>Value</th><th>Records</th><th>{primaryMetricLabel} total</th></tr></thead><tbody>{values.map((v:any)=><tr key={v.name}><td>{v.name}</td><td>{v.records}</td><td>{Number(v.metric_sum).toLocaleString(undefined,{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div></div>)}</div>}
           {active==="Explore data"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">DATA EXPLORER</div><h2>Uploaded records</h2><p>{filtered.length.toLocaleString()} records match the current filters. The original uploaded columns are preserved.</p><div className="table-wrap"><table><thead><tr>{(datasetProfile.headers||["id","date","category","metric"]).map((h:string)=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.slice(0,100).map((r,i)=><tr key={r.id+i}>{(datasetProfile.headers||["id","date","category","metric"]).map((h:string)=><td key={h}>{String(r.raw?.[h]??"")}</td>)}</tr>)}</tbody></table></div><small>Showing the first 100 records. Export view downloads all filtered rows with original columns.</small></div>}
           {active==="Scenario analysis"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">SCENARIO ANALYSIS</div><h2>{primaryMetricLabel} sensitivity</h2><p>Apply a hypothetical percentage change to the current aggregate. This is a simple scenario, not a forecast.</p><label style={{display:"block",margin:"22px 0 8px"}}>Assumed change: {whatIf}%</label><input type="range" min="-50" max="100" step="1" value={whatIf} onChange={e=>setWhatIf(Number(e.target.value))} style={{width:"100%"}}/><div className="kpi-grid" style={{marginTop:18}}><Kpi title={"Current "+primaryMetricLabel} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Current filtered data" icon={Activity} tint="violet" spark={[]}/><Kpi title="Scenario value" value={(primaryMetricTotal*(1+whatIf/100)).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Assumes all else stays constant" icon={TrendingUp} tint="mint" spark={[]}/></div><p style={{marginTop:18}}>Estimated difference: <b>{(primaryMetricTotal*whatIf/100).toLocaleString(undefined,{maximumFractionDigits:2})}</b>. This does not model behavioral changes or external factors.</p></div>}
+          {active==="Predictive intelligence"&&<div className="panel" style={{padding:24}}>
+            <div className="panel-kicker">PREDICTIVE INTELLIGENCE</div>
+            <h2>{primaryMetricLabel}: trend and forecast</h2>
+            <p>Uses a simple linear baseline from the monthly history in the current filtered dataset. Forecasts are estimates, not guarantees or causal explanations.</p>
+            {!datasetProfile.dateColumn?<div className="empty-state" style={{padding:28,marginTop:18}}><CalendarDays size={22}/><b>A usable date field is required</b><span>Upload data with a date or time column to build a time-based forecast.</span></div>:!predictiveAnalysis?<div className="empty-state" style={{padding:28,marginTop:18}}><TrendingUp size={22}/><b>More history is needed</b><span>PULSE needs at least six distinct monthly periods after filters are applied. This dataset currently has {monthly.length}.</span></div>:<>
+              <div className="kpi-grid" style={{marginTop:20}}>
+                <Kpi title="Trend direction" value={predictiveAnalysis.trend[0].toUpperCase()+predictiveAnalysis.trend.slice(1)} change="" positive={predictiveAnalysis.trend==="increasing"} note={predictiveAnalysis.trendPercent.toFixed(1)+"% fitted change across history"} icon={TrendingUp} tint="violet" spark={[]}/>
+                <Kpi title="Historical monthly average" value={predictiveAnalysis.average.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={predictiveAnalysis.historyCount+" monthly periods"} icon={Activity} tint="mint" spark={[]}/>
+                <Kpi title="Flagged anomalies" value={predictiveAnalysis.anomalies.length.toString()} change="" positive={false} note="Unusual deviations from the fitted trend" icon={Bell} tint="amber" spark={[]}/>
+              </div>
+              <div style={{height:330,marginTop:24}}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={[...monthly.map((point:any)=>({month:point.month,actual:point.sales,forecast:null,lower:null,upper:null})),...predictiveAnalysis.forecast.map((point:any)=>({month:point.month,actual:null,forecast:point.forecast,lower:point.lower,upper:point.upper}))]}>
+                    <CartesianGrid stroke="#292d3b"/>
+                    <XAxis dataKey="month"/>
+                    <YAxis/>
+                    <Tooltip formatter={(value:any)=>value===null||value===undefined?"—":Number(value).toLocaleString(undefined,{maximumFractionDigits:2})}/>
+                    <Area dataKey={["lower","upper"]} name="Estimated range" stroke="none" fill="#64c7b5" fillOpacity={.16}/>
+                    <Line dataKey="actual" name="Historical" stroke="#9b8afb" strokeWidth={2.5} dot={{r:3}} connectNulls={false}/>
+                    <Line dataKey="forecast" name="Forecast" stroke="#64c7b5" strokeWidth={2.5} strokeDasharray="6 4" dot={{r:3}} connectNulls={false}/>
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+              <h3 style={{marginTop:22}}>Next three periods</h3>
+              <div className="table-wrap"><table><thead><tr><th>Period</th><th>Estimated {primaryMetricLabel}</th><th>Lower estimate</th><th>Upper estimate</th></tr></thead><tbody>{predictiveAnalysis.forecast.map((point:any)=><tr key={point.month}><td>{point.month}</td><td>{point.forecast.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{point.lower.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{point.upper.toLocaleString(undefined,{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div>
+              <h3 style={{marginTop:22}}>Unusual periods</h3>
+              {predictiveAnalysis.anomalies.length?<div className="table-wrap"><table><thead><tr><th>Period</th><th>Actual</th><th>Fitted baseline</th><th>Difference</th></tr></thead><tbody>{predictiveAnalysis.anomalies.map((point:any)=><tr key={point.month}><td>{point.month}</td><td>{point.value.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{point.expected.toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{point.deviationPercent>=0?"+":""}{point.deviationPercent.toFixed(1)}%</td></tr>)}</tbody></table></div>:<p>No periods crossed the anomaly threshold in the selected history.</p>}
+              <p style={{marginTop:16,fontSize:12,color:"#9aa3b5"}}>Method: ordinary least-squares trend with a residual-based estimated range; anomalies use a robust median absolute deviation threshold. Apply filters before interpreting the result. This is an exploratory baseline, not a validated business forecast.</p>
+            </>}
+          </div>}
           {active==="Reports"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">DATASET REPORT</div><h2>Analysis summary</h2><p>Summary of the current dataset and active filters.</p><div className="table-wrap"><table><tbody><tr><th>Dataset type</th><td>{datasetProfile.kind}</td></tr><tr><th>Records</th><td>{filtered.length.toLocaleString()}</td></tr><tr><th>Columns</th><td>{datasetProfile.fieldCount}</td></tr><tr><th>Primary measure</th><td>{primaryMetricLabel}</td></tr><tr><th>Numeric fields</th><td>{(datasetProfile.numericColumns||[]).join(", ")||"None"}</td></tr><tr><th>Dimensions</th><td>{(datasetProfile.dimensionColumns||[]).join(", ")||"None"}</td></tr><tr><th>Exact duplicate rows</th><td>{datasetProfile.quality?.duplicateRows??0}</td></tr><tr><th>Missing cells</th><td>{datasetProfile.quality?.missingCells??0} ({datasetProfile.quality?.missingPercent??0}%)</td></tr></tbody></table></div><button className="primary-btn" onClick={exportRows} style={{marginTop:18}}><Download size={15}/> Export filtered report</button></div>}
 
         </section>}
