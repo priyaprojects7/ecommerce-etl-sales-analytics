@@ -276,7 +276,7 @@ export default function Home() {
   const productPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,units:number}>();filtered.forEach(r=>{const v=m.get(r.product)||{name:r.product,sales:0,units:0};v.sales+=r.sales;v.units+=r.qty;m.set(r.product,v);});return [...m.values()].sort((a,b)=>b.sales-a.sales);},[filtered]);
   const insights = isRetailDataset ? [
     categoryData[0] ? categoryData[0].name+" leads the current selection with "+Math.round(categoryData[0].value/Math.max(totalSales,1)*100)+"% of sales." : "Upload data to generate insights.",
-    topProducts[0] ? topProducts[0].name+" is your highest-selling product in this view." : "No product activity in this selection.",
+    topProducts[0] ? topProducts[0].name+" is your highest-selling product in this view." : (datasetProfile.headers?.some((k:string)=>/(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(k))?"No product activity in this selection.":"No product field was detected, so product rankings are unavailable."),
     hasCost ? "Estimated gross margin is "+(profit/Math.max(totalSales,1)*100).toFixed(1)+"% based on the supplied cost fields." : "Add product cost or COGS fields to unlock margin analysis."
   ] : [
     categoryData[0] ? categoryData[0].name+" has the largest aggregate for "+primaryMetricLabel+" in the current selection." : "No dimension values are available for comparison.",
