@@ -599,12 +599,12 @@ export default function Home() {
               </div>
               <div style={{height:330,marginTop:24}}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={[...monthly.map((point:any)=>({month:point.month,actual:point.sales,forecast:null,lower:null,upper:null})),...predictiveAnalysis.forecast.map((point:any)=>({month:point.month,actual:null,forecast:point.forecast,range:[point.lower,point.upper]}))]}>
+                  <ComposedChart data={[...monthly.map((point:any)=>({month:point.month,actual:point.sales,forecast:null,lower:null,upper:null})),...predictiveAnalysis.forecast.map((point:any)=>({month:point.month,actual:null,forecast:point.forecast,lower:point.lower,upper:point.upper}))]}>
                     <CartesianGrid stroke="#292d3b"/>
                     <XAxis dataKey="month"/>
                     <YAxis/>
                     <Tooltip formatter={(value:any)=>value===null||value===undefined?"—":Number(value).toLocaleString(undefined,{maximumFractionDigits:2})}/>
-                    <Area dataKey="range" name="Estimated range" stroke="none" fill="#64c7b5" fillOpacity={.16}/>
+                    <Line dataKey="lower" name="Lower estimate" stroke="#64c7b5" strokeOpacity={.55} strokeDasharray="2 4" dot={false} connectNulls={false}/><Line dataKey="upper" name="Upper estimate" stroke="#64c7b5" strokeOpacity={.55} strokeDasharray="2 4" dot={false} connectNulls={false}/>
                     <Line dataKey="actual" name="Historical" stroke="#9b8afb" strokeWidth={2.5} dot={{r:3}} connectNulls={false}/>
                     <Line dataKey="forecast" name="Forecast" stroke="#64c7b5" strokeWidth={2.5} strokeDasharray="6 4" dot={{r:3}} connectNulls={false}/>
                   </ComposedChart>
