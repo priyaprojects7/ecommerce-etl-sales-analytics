@@ -336,22 +336,21 @@ export default function Home() {
           const listResponse=await fetch("/api/datasets?list=1",{credentials:"same-origin"});
           const listData=await listResponse.json();
           setDatasetLibrary(Array.isArray(listData.datasets)?listData.datasets:[]);
-          if(i===selected.length-1||completed===selected.length){
-            const match=(listData.datasets||[]).find((item:any)=>item.id===saved.datasetId);
-            if(match){
-              const restore=await fetch("/api/datasets?datasetId="+encodeURIComponent(saved.datasetId),{credentials:"same-origin"});
-              const restored=await restore.json();
-              if(restore.ok&&restored.dataset){
-                const p=profileDataset(restored.dataset.records,restored.dataset.fileName||restored.dataset.name);
-                const rows=restored.dataset.records.map((row:any,j:number)=>normalizeRow(row,j,p.metric,p.dateColumn)).filter(Boolean) as Order[];
-                if(rows.length){p.rowCount=rows.length;setDatasetProfile(p);setRows(rows);setDataset(restored.dataset.name||file.name);setDatasetVersions(restored.dataset.versions||[]);setDatasetVersion(Number(restored.dataset.version)||null);}
-              }
-            }
-          }
+
         }catch(error:any){errors.push(file.name+": "+(error.message||"Upload failed."));}
       }
       const response=await fetch("/api/datasets?list=1",{credentials:"same-origin"}),data=await response.json();
       setDatasetLibrary(Array.isArray(data.datasets)?data.datasets:[]);
+      const latestSavedId=(data.datasets||[]).find((item:any)=>item.id===lastSavedId);
+      if(latestSavedId){
+        const restore=await fetch("/api/datasets?datasetId="+encodeURIComponent(latestSavedId.id),{credentials:"same-origin"});
+        const restored=await restore.json();
+        if(restore.ok&&restored.dataset){
+          const p=profileDataset(restored.dataset.records,restored.dataset.fileName||restored.dataset.name);
+          const rows=restored.dataset.records.map((row:any,j:number)=>normalizeRow(row,j,p.metric,p.dateColumn)).filter(Boolean) as Order[];
+          if(rows.length){p.rowCount=rows.length;setDatasetProfile(p);setRows(rows);setDataset(restored.dataset.name||latestSavedId.name);setDatasetVersions(restored.dataset.versions||[]);setDatasetVersion(Number(restored.dataset.version)||null);}
+        }
+      }
       setUploadErrors(errors);
       setNotice("Uploaded "+completed+" of "+selected.length+" files. "+(errors.length?errors.length+" file(s) need attention.":"All files were saved."));
     }catch(error:any){setUploadErrors(errors);setNotice(error.message||"Upload failed.");}
