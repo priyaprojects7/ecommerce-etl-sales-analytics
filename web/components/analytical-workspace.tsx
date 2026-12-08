@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 type R={id:string;date:Date;sales:number;raw?:Record<string,any>}; type P={metric?:string;numericColumns?:string[];dimensionColumns?:string[];headers?:string[];dateColumn?:string|null;quality?:any};
-const C=["#8296B5","#8FA9A5","#A69DBB","#B3A18D","#8796A8","#9AABB8"];\nconst CHART="#8296B5";
+const C=["#8296B5","#8FA9A5","#A69DBB","#B3A18D","#8796A8","#9AABB8"];
+const CHART="#8296B5";
 const n=(v:any):number|null=>{if(typeof v==="number")return Number.isFinite(v)?v:null;if(v==null||String(v).trim()==="")return null;const s=String(v).trim();const x=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\s,]/g,""));return Number.isFinite(x)?x:null;};
 const f=(v:number)=>new Intl.NumberFormat("en-US",{maximumFractionDigits:2}).format(v);
 const Panel=({title,kicker,help,children}:any)=><section className="panel" style={{padding:22,minWidth:0}}><div className="panel-kicker">{kicker}</div><div className="panel-head" style={{marginBottom:12}}><div><h2>{title}</h2><p>{help}</p></div></div>{children}</section>;
