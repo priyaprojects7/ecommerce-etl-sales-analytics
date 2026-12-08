@@ -75,3 +75,25 @@ test("does not interpret numeric store identifiers as dates", () => {
   assert.equal(p.dateColumn, "Date");
   assert.equal(p.quality.fields.Date.dateParseFailures, 0);
 });
+
+test("prefers Weekly_Sales over contextual Walmart indicators such as CPI", () => {
+  const rows = [
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: 1643690.90, Holiday_Flag: 0, Temperature: 42.31, Fuel_Price: 2.572, CPI: 211.096358, Unemployment: 8.106 },
+    { Store: 1, Date: "12-02-2010", Weekly_Sales: 1641957.44, Holiday_Flag: 1, Temperature: 38.51, Fuel_Price: 2.548, CPI: 211.242170, Unemployment: 8.106 },
+    { Store: 2, Date: "19-02-2010", Weekly_Sales: 841127.55, Holiday_Flag: 0, Temperature: 39.93, Fuel_Price: 2.514, CPI: 211.289143, Unemployment: 8.106 }
+  ];
+  const p = profileDataset(rows, "Walmart.csv");
+  assert.equal(p.metric, "Weekly_Sales");
+  assert.ok(p.numericColumns.includes("CPI"));
+  assert.ok(p.numericColumns.includes("Weekly_Sales"));
+  assert.ok(p.dimensionColumns.includes("Store"));
+});
+
+test("prefers sales over contextual numeric columns regardless of header order", () => {
+  const rows = [
+    { CPI: 211.1, Fuel_Price: 2.57, Store: 1, Weekly_Sales: 1000 },
+    { CPI: 211.2, Fuel_Price: 2.58, Store: 2, Weekly_Sales: 2000 },
+    { CPI: 211.3, Fuel_Price: 2.59, Store: 1, Weekly_Sales: 3000 }
+  ];
+  assert.equal(profileDataset(rows).metric, "Weekly_Sales");
+});
