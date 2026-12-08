@@ -45,6 +45,34 @@ export async function POST(request: NextRequest) {
     }
 
     const semanticModel = body.semanticModel && typeof body.semanticModel === "object" ? body.semanticModel : null;
+    const profile = analysis.dataset_profile || body.profile || {};
+    const asksDatasetInventory = /\\b(how many|number of|unique|distinct|date range|primary (sales )?measure|what is the date range)\\b/.test(normalizedQuestion) && /(record|row|store|date|measure|sales)/.test(normalizedQuestion);
+    if (asksDatasetInventory) {
+      const fields = profile.quality?.fields || {};
+      const headers = Array.isArray(profile.headers) ? profile.headers : [];
+      const storeField = headers.find((field: string) => /(^|_)(store|store_id|branch|site)(_|$)/i.test(field));
+      const dateField = profile.dateColumn || null;
+      const storeCount = storeField ? Number(fields[storeField]?.uniqueCount) : null;
+      const dateCount = dateField ? Number(fields[dateField]?.uniqueCount) : null;
+      const dateValue = (value: any) => value === null || value === undefined ? null : new Date(typeof value === "number" ? value : String(value));
+      const startDate = dateValue(analysis.date_min);
+      const endDate = dateValue(analysis.date_max);
+      const dateText = (value: Date | null) => value && !Number.isNaN(value.getTime()) ? new Intl.DateTimeFormat("en-US", { timeZone: semanticModel?.timeZone || "America/New_York", month: "long", day: "numeric", year: "numeric" }).format(value) : null;
+      const metric = profile.metric && profile.metric !== "Record count" ? String(profile.metric) : null;
+      const metricStats = metric ? analysis.numeric_summary?.[metric] : null;
+      const parts = [
+        "This dataset contains " + Number(analysis.records).toLocaleString() + " records" + (storeCount !== null ? ", covering " + storeCount.toLocaleString() + " unique " + (storeField?.toLowerCase().includes("store") ? "stores" : storeField) : "") + (dateCount !== null ? ", across " + dateCount.toLocaleString() + " distinct dates" : "") + ".",
+        startDate && endDate ? "The date range is " + dateText(startDate) + " to " + dateText(endDate) + "." : "A complete date range could not be confirmed from the available date values.",
+        metric ? "The detected primary measure is " + metric + (metricStats?.mean !== null && metricStats?.mean !== undefined ? ", with an average of " + Number(metricStats.mean).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "." : ".") : "No primary numeric measure was detected."
+      ];
+      return NextResponse.json({
+        answer: parts.join(" "),
+        insight: metric ? (metric.toLowerCase().includes("sales") ? "This field contains the sales amounts recorded in the source file. It is the measure PULSE uses for sales totals and store comparisons." : "This is the automatically selected numeric measure. Check its source definition before interpreting it as a business KPI.") : "PULSE can still describe the records and dimensions even when no numeric measure is available.",
+        chart: null, charts: [],
+        evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, reportingTimeZone: semanticModel?.timeZone || null, metric: metric ? { sourceColumn: metric, aggregation: "sum", approved: Boolean(semanticModel?.metrics?.find((item: any) => item.sourceColumn === metric)?.approved) } : null, status: "deterministic-dataset-summary" }
+      });
+    }
+
 
     const summary = {
       dataset: String(body.dataset || "Uploaded dataset"),
