@@ -7,7 +7,7 @@ import { buildGeneratedChartData } from "../lib/analytics";
 import { profileDataset, parseDateValue } from "../lib/profile";
 import { buildSemanticModel } from "../lib/semantic";
 import { buildChangeInvestigation } from "../lib/investigation";
-import { buildPredictiveAnalysis } from "../lib/predictive";
+import { buildPredictiveAnalysis } from "../lib/predictive.mjs";
 import { authClient } from "../lib/auth-client";
 import AuthScreen from "../components/auth-screen";
 import {
