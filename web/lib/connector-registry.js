@@ -3,7 +3,7 @@ const PROVIDERS=[
  {id:"excel",label:"Excel workbooks",kind:"file",implemented:true,refresh:"manual-upload",description:"Upload XLSX and XLS workbooks."},
  {id:"json",label:"JSON files",kind:"file",implemented:true,refresh:"manual-upload",description:"Upload tabular JSON files."},
  {id:"neon",label:"InsightPeer workspace storage",kind:"database",implemented:true,refresh:"application-managed",description:"Private datasets and versions stored in the configured Neon database."},
- {id:"postgresql",label:"PostgreSQL source",kind:"database",implemented:true,refresh:"manual",description:"Read-only import from a server-configured PostgreSQL source."},
+ {id:"postgresql",label:"PostgreSQL source",kind:"database",implemented:true,refresh:"daily-opt-in",description:"Read-only PostgreSQL imports with optional daily refresh when the Vercel cron secret is configured."},
  {id:"mysql",label:"MySQL",kind:"database",implemented:false,refresh:"unavailable",description:"Provider adapter not implemented yet."},
  {id:"snowflake",label:"Snowflake",kind:"warehouse",implemented:false,refresh:"unavailable",description:"Provider adapter and credentials are not configured."},
  {id:"google-sheets",label:"Google Sheets",kind:"saas",implemented:false,refresh:"unavailable",description:"OAuth connection and provider adapter are not implemented yet."},
