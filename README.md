@@ -27,7 +27,15 @@ The development branch adds further analysis tools that are not necessarily avai
 - Build a time-series forecast with a held-out backtest, MAE/MAPE error measures and approximate uncertainty ranges. The current model is a linear-trend baseline; it does not model seasonality, holidays or external events.
 - Adjust Ivy's period comparison and run it against the currently filtered records.
 
-These tools are still being tested. Forecasts and anomaly flags should be treated as prompts for review, not guarantees or proof of cause.
+These tools are in the product-redesign development branch and are not necessarily available on the live production deployment until the release is deployed. Forecasts and anomaly flags should be treated as prompts for review, not guarantees or proof of cause.
+
+- Discover additional patterns automatically: monthly trend shifts, robust MAD deviations, IQR outliers, segment concentration and strong numeric relationships. Findings include evidence and caveats.
+- Test business scenarios by changing price, discounts, unit costs and assumed demand elasticity. Profit and margin are shown only when cost data is available; scenario outputs are not forecasts.
+- Ask Ivy to investigate period-over-period KPI changes using quantified segment contributions. These are descriptive drivers, not proof of causation.
+- Ask common natural-language SQL questions such as totals, averages and record counts grouped by detected dimensions. Queries are parameterized and read-only; arbitrary SQL and multi-table joins are not supported in this first version.
+- Use the connector registry for CSV, Excel and JSON uploads and Neon workspace storage. A manual, read-only PostgreSQL source import is available when `SOURCE_DATABASE_URL` is configured server-side and the user is a workspace owner. MySQL, Snowflake, Google Sheets and S3 adapters are not implemented, and scheduled refresh is not enabled.
+- The interface uses a bright light theme with muted blue, soft lavender and teal accents.
+
 
 ## Run the web app locally
 
