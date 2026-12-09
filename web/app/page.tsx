@@ -15,7 +15,7 @@ import AuthScreen from "../components/auth-screen";
 import AnalyticalWorkspace from "../components/analytical-workspace";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Boxes, BriefcaseBusiness, CalendarDays, LogOut,
-  ChevronDown, ChevronRight, CircleHelp, Command, Download, FileSpreadsheet, Filter,
+  ChevronDown, ChevronRight, CircleHelp, Command, Database, Download, FileSpreadsheet, Filter,
   LayoutDashboard, LifeBuoy, Menu, Package, PanelLeftClose, Plus, Search, Settings2,
   ShoppingBag, Sparkles, Target, TrendingUp, Upload, Users, Wallet, X, Zap, Bot, Send, MessageSquareText, History, Trash2, Bookmark, ChevronUp, PanelRightClose, Mic, MicOff
 } from "lucide-react";
