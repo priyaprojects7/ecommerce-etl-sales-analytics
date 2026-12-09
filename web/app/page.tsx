@@ -124,6 +124,7 @@ export default function Home() {
   const [statusFilter,setStatusFilter] = useState("All statuses");
   const [chartFilter,setChartFilter] = useState<{field:string;value:string}|null>(null);
   const [savedViews,setSavedViews] = useState<any[]>([]);
+  const [savedViewsLoaded,setSavedViewsLoaded] = useState(false);
   const [savedViewName,setSavedViewName] = useState("");
   const [activeSavedView,setActiveSavedView] = useState("");
   const [filtersOpen,setFiltersOpen] = useState(false);
@@ -168,13 +169,15 @@ export default function Home() {
   },[chatOpen,voiceListening]);
   useEffect(()=>{
     const userId=authSession?.user?.id;
+    setSavedViewsLoaded(false);
     if(!userId){setSavedViews([]);return;}
     try { const stored=localStorage.getItem("insightpeer-saved-views-v1:"+userId);setSavedViews(stored?JSON.parse(stored):[]); } catch { setSavedViews([]); }
+    setSavedViewsLoaded(true);
   },[authSession?.user?.id]);
   useEffect(()=>{
     const userId=authSession?.user?.id;
-    if(userId){try{localStorage.setItem("insightpeer-saved-views-v1:"+userId,JSON.stringify(savedViews));}catch{}}
-  },[savedViews,authSession?.user?.id]);
+    if(userId&&savedViewsLoaded){try{localStorage.setItem("insightpeer-saved-views-v1:"+userId,JSON.stringify(savedViews));}catch{}}
+  },[savedViews,savedViewsLoaded,authSession?.user?.id]);
   useEffect(()=>{
     const userId=authSession?.user?.id;
     if(!userId){setChatHistory([]);setSavedAnalyses([]);setChatHistoryLoaded(false);return;}
@@ -622,7 +625,7 @@ export default function Home() {
         </section>}
         {active==="Overview"&&<>
         <div className="toolbar"><div className="dataset-label"><span className="file-icon"><FileSpreadsheet size={16}/></span><span><b>{dataset}</b><small>{rows.length.toLocaleString()} rows · {uniqueDimensionCount.toLocaleString()} {dimensionName}{uniqueDimensionCount===1?"":"s"}</small></span><span className="connected">● In this session</span></div><div className="toolbar-right"><span className="muted-label"><CalendarDays size={14}/> Period</span><select value={range} disabled={!datasetProfile.dateColumn} onChange={e=>{setRange(e.target.value);setActiveSavedView("");}}><option>All time</option><option>12 months</option><option>6 months</option><option>90 days</option><option>30 days</option></select><select value={category} onChange={e=>{setCategory(e.target.value);setActiveSavedView("");}}><option value="All categories">All {dimensionName}s</option>{categories.map(c=><option key={c}>{c}</option>)}</select><button className="filter-btn" onClick={()=>setFiltersOpen(v=>!v)} aria-expanded={filtersOpen}><Filter size={15}/> Filters <ChevronDown size={13}/></button></div></div>
-        <div className="panel" style={{marginTop:10,padding:"10px 14px",display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span style={{fontSize:11,color:"#aeb3c2",fontWeight:700}}>SAVED VIEWS</span><select aria-label="Apply saved view" value={activeSavedView} onChange={e=>applySavedView(e.target.value)} style={{minWidth:150}}><option value="">Choose a saved view</option>{savedViews.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input aria-label="Saved view name" value={savedViewName} onChange={e=>setSavedViewName(e.target.value)} placeholder="Name this filter view" style={{maxWidth:180}}/><button className="secondary-btn compact" onClick={saveCurrentView}>Save current view</button>{activeSavedView&&<button className="text-btn" onClick={()=>deleteSavedView(activeSavedView)}>Delete selected</button>}<span style={{fontSize:10,color:"#858b9d"}}>{savedViews.length}/20 saved · stored in this browser for your account</span></div>{filtersOpen&&<div className="filter-popover">{datasetProfile.statusColumn&&<label>Filter by {datasetProfile.statusColumn}<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>All statuses</option>{[...new Set(rows.map(r=>r.status))].sort().map(v=><option key={v}>{v}</option>)}</select></label>}<button className="secondary-btn compact" onClick={()=>{setStatusFilter("All statuses");setCategory("All categories");setSearch("");setRange("All time");setChartFilter(null);}}>Clear filters</button><button className="text-btn" onClick={()=>setFiltersOpen(false)}>Done</button></div>}
+        <div className="panel" style={{marginTop:10,padding:"10px 14px",display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}><span style={{fontSize:11,color:"#aeb3c2",fontWeight:700}}>SAVED VIEWS</span><select aria-label="Apply saved view" value={activeSavedView} onChange={e=>applySavedView(e.target.value)} style={{minWidth:150}}><option value="">Choose a saved view</option>{savedViews.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select><input aria-label="Saved view name" value={savedViewName} onChange={e=>setSavedViewName(e.target.value)} placeholder="Name this filter view" style={{maxWidth:180}}/><button className="secondary-btn compact" onClick={saveCurrentView}>Save current view</button>{activeSavedView&&<button className="text-btn" onClick={()=>deleteSavedView(activeSavedView)}>Delete selected</button>}<span style={{fontSize:10,color:"#858b9d"}}>{savedViews.length}/20 saved · available in this browser</span></div>{filtersOpen&&<div className="filter-popover">{datasetProfile.statusColumn&&<label>Filter by {datasetProfile.statusColumn}<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option>All statuses</option>{[...new Set(rows.map(r=>r.status))].sort().map(v=><option key={v}>{v}</option>)}</select></label>}<button className="secondary-btn compact" onClick={()=>{setStatusFilter("All statuses");setCategory("All categories");setSearch("");setRange("All time");setChartFilter(null);}}>Clear filters</button><button className="text-btn" onClick={()=>setFiltersOpen(false)}>Done</button></div>}
         <div className="panel" style={{marginBottom:15,padding:"13px 16px"}}>
           <div className="panel-kicker">YOUR DATASET AT A GLANCE</div>
           <div style={{display:"flex",gap:22,flexWrap:"wrap",marginTop:8,fontSize:11,color:"#b9bdcb"}}>
