@@ -6,7 +6,18 @@ import { PostgresDialect } from "kysely";
 // The placeholder lets Next.js compile in CI/build environments without production secrets.
 // Auth API routes refuse requests until the real DATABASE_URL and BETTER_AUTH_SECRET exist.
 const connectionString = process.env.DATABASE_URL || "postgresql://build:build@127.0.0.1:5432/pulse_build";
-const pool = new Pool({ connectionString, max: 1, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
+// pg-connection-string currently treats prefer/require/verify-ca as verify-full.
+// Set the effective mode explicitly to preserve today's secure behavior and avoid
+// the driver's deprecation warning when its next major version changes semantics.
+function explicitSslMode(value: string) {
+  const url = new URL(value);
+  const mode = url.searchParams.get("sslmode");
+  if (!mode || ["prefer", "require", "verify-ca"].includes(mode)) {
+    url.searchParams.set("sslmode", "verify-full");
+  }
+  return url.toString();
+}
+const pool = new Pool({ connectionString: explicitSslMode(connectionString), max: 1, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
 const appUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
 
 export const auth = betterAuth({
