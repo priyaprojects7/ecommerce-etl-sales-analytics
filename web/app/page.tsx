@@ -296,6 +296,7 @@ export default function Home() {
   async function handleUpload(files:FileList|null){
     if(!files?.length||uploadingFiles)return;
     const selected=Array.from(files),errors:string[]=[];
+    let lastSavedId:string|null=null;
     setUploadingFiles(true);setUploadErrors([]);
     try{
       let completed=0;
@@ -332,6 +333,7 @@ export default function Home() {
             xhr.onload=()=>{let data:any={};try{data=JSON.parse(xhr.responseText||"{}");}catch{}if(xhr.status<200||xhr.status>=300)reject(new Error(data.error||"Save failed."));else resolve(data);};
             xhr.send(body);
           });
+          if(saved?.dataset?.id)lastSavedId=String(saved.dataset.id);else if(saved?.id)lastSavedId=String(saved.id);
           completed++;
           const listResponse=await fetch("/api/datasets?list=1",{credentials:"same-origin"});
           const listData=await listResponse.json();
