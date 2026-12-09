@@ -82,7 +82,7 @@ Email verification is disabled in this first release because no production email
 - Authentication: Better Auth with email/password and database-backed sessions.
 - Workspace isolation: one owner workspace per account, with membership records.
 - Existing ETL pipeline: Python, Streamlit and DuckDB.
-- Next work: server-side dataset storage and versioning, multi-file relationships and join validation, governed metric definitions, cross-device chat history, verified email delivery and password reset, and scheduled monitoring.
+- Further work: multi-file relationships and join validation, governed metric definitions, verified email delivery and password reset, and scheduled monitoring.
 
 ## Quality checks
 
@@ -94,3 +94,10 @@ npm test
 npx tsc --noEmit
 npm run build
 ```
+
+
+## Data connectors
+
+The current connector registry reports local CSV, Excel and JSON imports, the configured Neon workspace database, and the optional PostgreSQL source adapter. The PostgreSQL adapter is server-side only and requires `SOURCE_DATABASE_URL` in the deployment environment. It is available to workspace owners, uses a read-only transaction, validates tables through `information_schema`, and limits each import to 25,000 rows. Connection strings are never returned to the browser.
+
+PostgreSQL imports are manual in this release. MySQL, Snowflake, Google Sheets and S3 are listed as unavailable until their provider adapters and credentials are implemented. Scheduled refresh is not enabled; do not assume an imported external table will update automatically.
