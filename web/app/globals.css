@@ -57,3 +57,22 @@
 
 /* Section-specific workspace and readable calculation details */
 .page-workspace>.panel{margin-bottom:0}.message-evidence{margin-top:10px;border:1px solid #303647;background:#171b27;border-radius:9px;padding:8px 10px;color:#aeb5c7}.message-evidence summary{cursor:pointer;list-style:none;font-size:10px;font-weight:650;color:#bdb3ff}.message-evidence summary::-webkit-details-marker{display:none}.message-evidence summary:after{content:"+";float:right;color:#9a91d9}.message-evidence[open] summary:after{content:"−"}.message-evidence-content{padding-top:7px}.message-evidence-content p{font-size:10px;line-height:1.5;color:#aeb5c7;margin:6px 0}.message-evidence-content b{color:#e2e4ed}.message-evidence-content .evidence-note{color:#7f879b;font-size:9px;border-top:1px solid #303647;padding-top:7px}
+
+/* Ivy welcome experience and warmer, restrained interaction polish */
+.welcome-overlay{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:22px;animation:welcomeFade .22s ease-out}
+.welcome-backdrop{position:absolute;inset:0;border:0;background:rgba(5,7,14,.72);backdrop-filter:blur(7px)}
+.welcome-modal{position:relative;width:min(470px,100%);padding:34px;border:1px solid #494263;border-radius:22px;background:radial-gradient(ellipse at 15% 0%,rgba(155,138,251,.17),transparent 55%),linear-gradient(145deg,#1d2030,#151822 72%);box-shadow:0 28px 90px #0009;animation:welcomeRise .28s cubic-bezier(.2,.8,.2,1)}
+.welcome-close{position:absolute;right:15px;top:15px;width:32px;height:32px;border:1px solid #35394a;border-radius:9px;background:#202433;color:#aeb3c2;display:grid;place-items:center}
+.welcome-sparkle{width:52px;height:52px;border-radius:16px;background:#332d4e;color:#b9adff;display:grid;place-items:center;margin-bottom:24px;box-shadow:0 8px 24px #8d7be522}
+.welcome-kicker{font-size:9px;font-weight:700;letter-spacing:1.5px;color:#aaa0e8}
+.welcome-modal h1{font:750 27px Manrope;letter-spacing:-.8px;margin:10px 0}
+.welcome-modal p{font-size:13px;line-height:1.75;color:#a7adbd;margin:0 0 25px;max-width:370px}
+.welcome-cta{height:42px;padding:0 15px;border:1px solid #b2a5ff;border-radius:10px;background:linear-gradient(110deg,#b2a5ff,#9889ee);color:#1b1730;font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;transition:transform .18s,box-shadow .18s}
+.welcome-cta:hover{transform:translateY(-2px);box-shadow:0 8px 22px #9b8afb35}
+.panel,.kpi-card,.toolbar,.prompt-chips button,.nav-item,.secondary-btn,.icon-btn{transition:border-color .18s ease,background-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.kpi-card:hover,.panel:hover{border-color:#45405f;box-shadow:0 12px 30px #0002}
+.prompt-chips button:hover{transform:translateX(3px)}
+.nav-item:hover,.secondary-btn:hover,.icon-btn:hover{transform:translateY(-1px)}
+@keyframes welcomeFade{from{opacity:0}to{opacity:1}}
+@keyframes welcomeRise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.welcome-overlay,.welcome-modal,.welcome-cta,.panel,.kpi-card,.toolbar,.prompt-chips button,.nav-item,.secondary-btn,.icon-btn{animation:none;transition:none}}
