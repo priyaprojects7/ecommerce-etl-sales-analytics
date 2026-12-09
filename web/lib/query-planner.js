@@ -6,7 +6,8 @@ function planNaturalLanguageQuery(question,profile={}){
  const dimensions=Array.isArray(profile.dimensionColumns)?profile.dimensionColumns.filter(x=>headers.includes(x)):[];
  const numeric=Array.isArray(profile.numericColumns)?profile.numericColumns.filter(x=>headers.includes(x)):[];
  const aggregation=/\b(how many|count|number of|record count|row count)\b/.test(q)?"count":/\b(average|avg|mean)\b/.test(q)?"avg":"sum";
- const metric=profile.metric&&headers.includes(profile.metric)?profile.metric:numeric.length===1?numeric[0]:null;
+ const mentionedMetric=numeric.filter(column=>q.includes(normalize(column))).sort((a,b)=>normalize(b).length-normalize(a).length)[0];
+ const metric=mentionedMetric||(profile.metric&&headers.includes(profile.metric)?profile.metric:numeric.length===1?numeric[0]:null);
  if(aggregation!=="count"&&!metric)return {ok:false,error:"I need one unambiguous numeric measure. Select a metric in the dataset profile first."};
  const mentioned=dimensions.filter(d=>q.includes(normalize(d))).sort((a,b)=>normalize(b).length-normalize(a).length);
  const groupColumn=mentioned[0]||null;
