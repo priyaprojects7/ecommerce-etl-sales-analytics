@@ -14,3 +14,8 @@ test("enables PostgreSQL only when a server-side source URL is configured",()=>{
 test("clearly marks unimplemented providers instead of implying they work",()=>{
  const c=getConnectorCatalog({});for(const id of ["mysql","snowflake","google-sheets","s3"]){const p=c.find(x=>x.id===id);assert.equal(p.implemented,false);assert.equal(p.status,"unavailable");}
 });
+
+test("PostgreSQL remains configured separately from its scheduler",()=>{
+ const p=getConnectorCatalog({SOURCE_DATABASE_URL:"postgres://source"}).find(x=>x.id==="postgresql");
+ assert.equal(p.status,"configured");assert.equal(p.refresh,"daily-opt-in");
+});
