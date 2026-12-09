@@ -50,6 +50,23 @@ function discoverInsights(rows, options = {}) {
     const a=previous.reduce((s,x)=>s+x[1],0),b=recent.reduce((s,x)=>s+x[1],0);
     if(a!==0){const change=(b-a)/Math.abs(a);if(Math.abs(change)>=.15)findings.push({type:"trend",severity:Math.abs(change)>=.35?"high":"medium",title:change<0?"Recent performance is declining":"Recent performance is increasing",summary:metric+" changed "+(change>0?"+":"")+(change*100).toFixed(1)+"% across the latest three available months versus the prior three.",evidence:{previousPeriods:previous.map(x=>x[0]),recentPeriods:recent.map(x=>x[0]),previousTotal:a,recentTotal:b,changePercent:change*100},caveat:"This is a descriptive comparison of available months, not a forecast or causal explanation."});}
   }
+  const monthlySeries=new Map();
+  for(const row of source){const d=new Date(dateAccessor(row));const v=number(valueAccessor(row));if(!Number.isFinite(d.getTime())||v===null)continue;const key=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");const pos=d.getFullYear()*12+d.getMonth();const item=monthlySeries.get(key)||{key,pos,value:0};item.value+=v;monthlySeries.set(key,item);}
+  const series=[...monthlySeries.values()].sort((a,b)=>a.pos-b.pos);
+  if(series.length>=6){
+    const xs=series.map(p=>p.pos-series[0].pos),ys=series.map(p=>p.value),n=ys.length;
+    const xm=xs.reduce((a,b)=>a+b,0)/n,ym=ys.reduce((a,b)=>a+b,0)/n;
+    let num=0,den=0;for(let i=0;i<n;i++){num+=(xs[i]-xm)*(ys[i]-ym);den+=(xs[i]-xm)**2;}
+    const slope=den?num/den:0,intercept=ym-slope*xm;
+    const residuals=ys.map((v,i)=>v-(intercept+slope*xs[i]));
+    const sorted=(a)=>a.slice().sort((x,y)=>x-y);
+    const median=(a)=>{const z=sorted(a),m=Math.floor(z.length/2);return z.length%2?z[m]:(z[m-1]+z[m])/2;};
+    const center=median(residuals),mad=median(residuals.map(v=>Math.abs(v-center)));
+    const sd=Math.sqrt(residuals.reduce((a,v)=>a+(v-center)**2,0)/n);
+    const scale=mad>0?mad*1.4826:sd;
+    const anomalies=series.flatMap((p,i)=>{const score=scale>0?Math.abs(residuals[i]-center)/scale:0;return score>=3.5?[{period:p.key,observed:p.value,expected:intercept+slope*xs[i],score,deviationPercent:intercept+slope*xs[i]===0?null:(residuals[i]/Math.abs(intercept+slope*xs[i]))*100}]:[];});
+    if(anomalies.length)findings.push({type:"time-series-anomaly",severity:"high",title:"Unusual monthly deviation from the trend",summary:anomalies.length+" month(s) show a large deviation from the fitted historical trend.",evidence:{anomalies,method:"Linear trend with median absolute deviation (MAD) residual scoring; threshold 3.5"},caveat:"These are unusual deviations for review, not confirmed errors, fraud, or explanations of cause."});
+  }
   const keys=options.numericColumns||[];
   for(let i=0;i<Math.min(keys.length,8);i++)for(let j=i+1;j<Math.min(keys.length,8);j++){
     const pairs=source.map(r=>[number(r.raw?.[keys[i]]),number(r.raw?.[keys[j]])]).filter(p=>p[0]!==null&&p[1]!==null);
