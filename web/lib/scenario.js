@@ -1,27 +1,17 @@
 function clamp(value,min,max){return Math.min(max,Math.max(min,value));}
 function simulateScenario(input={}) {
-  const revenue=Math.max(0,Number(input.revenue)||0);
-  const units=Math.max(0,Number(input.units)||0);
-  const costAvailable=input.costAvailable===true&&Number.isFinite(Number(input.cost));
-  const cost=costAvailable?Math.max(0,Number(input.cost)):null;
-  const priceChangePct=clamp(Number(input.priceChangePct)||0,-80,200);
-  const costChangePct=clamp(Number(input.costChangePct)||0,-80,200);
-  const discountChangePct=clamp(Number(input.discountChangePct)||0,-50,50);
-  const elasticity=clamp(Number(input.demandElasticity??-1),-3,0);
-  const effectivePriceChange=(1+priceChangePct/100)*(1-discountChangePct/100)-1;
-  const unitChangePct=clamp(elasticity*effectivePriceChange*100,-95,300);
-  const projectedUnits=units*(1+unitChangePct/100);
-  const unitRevenue=units?revenue/units:0;
-  const projectedRevenue=projectedUnits*unitRevenue*(1+priceChangePct/100)*(1-discountChangePct/100);
-  const projectedCost=costAvailable?(units?cost/units:0)*projectedUnits*(1+costChangePct/100):null;
-  const profit=projectedCost===null?null:projectedRevenue-projectedCost;
-  const baselineProfit=costAvailable?revenue-cost:null;
-  return {
-    baseline:{revenue,units,cost,profit:baselineProfit},
-    assumptions:{priceChangePct,costChangePct,discountChangePct,demandElasticity:elasticity,unitChangePct},
-    projected:{revenue:projectedRevenue,units:projectedUnits,cost:projectedCost,profit,margin:profit===null||projectedRevenue===0?null:profit/projectedRevenue*100},
-    changes:{revenue:projectedRevenue-revenue,units:projectedUnits-units,cost:projectedCost===null||cost===null?null:projectedCost-cost,profit:profit===null||baselineProfit===null?null:profit-baselineProfit},
-    limitations:["Demand response is a user-supplied constant elasticity assumption.","The model holds product mix and per-unit economics constant.","No seasonality, capacity constraints, competitor response, or external events are modeled.","This is a scenario calculation, not a forecast."]
-  };
+ const revenue=Math.max(0,Number(input.revenue)||0),units=Math.max(0,Number(input.units)||0);
+ const costAvailable=input.costAvailable===true&&Number.isFinite(Number(input.cost)),cost=costAvailable?Math.max(0,Number(input.cost)):null;
+ const priceChangePct=clamp(Number(input.priceChangePct)||0,-80,200),costChangePct=clamp(Number(input.costChangePct)||0,-80,200),discountChangePct=clamp(Number(input.discountChangePct)||0,-50,50),elasticity=clamp(Number(input.demandElasticity??-1),-3,0);
+ const trafficChangePct=clamp(Number(input.trafficChangePct)||0,-90,300),conversionChangePct=clamp(Number(input.conversionChangePct)||0,-90,300),returnRateChangePct=clamp(Number(input.returnRateChangePct)||0,-100,300),marketingSpendChangePct=clamp(Number(input.marketingSpendChangePct)||0,-100,300),marketingRevenuePerDollar=clamp(Number(input.marketingRevenuePerDollar??2),0,8),shippingCostChangePct=clamp(Number(input.shippingCostChangePct)||0,-100,300),operatingCostChangePct=clamp(Number(input.operatingCostChangePct)||0,-100,300),inventoryCapacityPct=clamp(Number(input.inventoryCapacityPct??100),0,300);
+ const effectivePriceChange=(1+priceChangePct/100)*(1-discountChangePct/100)-1,priceDrivenUnitChange=clamp(elasticity*effectivePriceChange*100,-95,300);
+ const returnFactor=(1-.05*(1+returnRateChangePct/100))/.95;
+ const unconstrainedUnits=units*(1+priceDrivenUnitChange/100)*(1+trafficChangePct/100)*(1+conversionChangePct/100)*returnFactor;
+ const projectedUnits=Math.max(0,Math.min(unconstrainedUnits,units*inventoryCapacityPct/100)),unitRevenue=units?revenue/units:0;
+ const incrementalMarketingSpend=revenue*.05*marketingSpendChangePct/100,incrementalMarketingRevenue=Math.max(0,incrementalMarketingSpend)*marketingRevenuePerDollar;
+ const projectedRevenue=projectedUnits*unitRevenue*(1+priceChangePct/100)*(1-discountChangePct/100)+incrementalMarketingRevenue;
+ const projectedCost=costAvailable?(units?cost/units:0)*projectedUnits*(1+costChangePct/100)+Math.max(0,incrementalMarketingSpend)+(units?cost/units*projectedUnits*shippingCostChangePct/100:0)+Math.max(0,revenue*.05*operatingCostChangePct/100):null;
+ const profit=projectedCost===null?null:projectedRevenue-projectedCost,baselineProfit=costAvailable?revenue-cost:null;
+ return {baseline:{revenue,units,cost,profit:baselineProfit},assumptions:{priceChangePct,costChangePct,discountChangePct,demandElasticity:elasticity,trafficChangePct,conversionChangePct,returnRateChangePct,marketingSpendChangePct,marketingRevenuePerDollar,shippingCostChangePct,operatingCostChangePct,inventoryCapacityPct,priceDrivenUnitChange,incrementalMarketingSpend,incrementalMarketingRevenue,unitChangePct:units?(projectedUnits/units-1)*100:0},projected:{revenue:projectedRevenue,units:projectedUnits,cost:projectedCost,profit,margin:profit===null||projectedRevenue===0?null:profit/projectedRevenue*100},changes:{revenue:projectedRevenue-revenue,units:projectedUnits-units,cost:projectedCost===null||cost===null?null:projectedCost-cost,profit:profit===null||baselineProfit===null?null:profit-baselineProfit},limitations:["Traffic, conversion and return-rate changes are assumptions unless measured fields are available.","Marketing assumes a baseline budget of 5% of current revenue and uses your entered revenue-per-dollar estimate.","Shipping and operating-cost changes use simplified assumptions because separate cost fields were not detected.","Inventory is modeled as a cap on units sold, not a stock replenishment plan.","Demand response is a constant-elasticity assumption; product mix, seasonality, capacity constraints and competitor response are not modeled.","This is a scenario calculation, not a forecast."]};
 }
 module.exports={simulateScenario,clamp};
