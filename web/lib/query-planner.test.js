@@ -15,3 +15,8 @@ test("rejects ambiguous breakdowns and missing measures",()=>{
  assert.equal(planNaturalLanguageQuery("total sales",{headers:["Store"],dimensionColumns:["Store"],numericColumns:[]}).ok,false);
 });
 test("rejects empty questions",()=>assert.equal(planNaturalLanguageQuery("",profile).ok,false));
+
+test("prefers the numeric field explicitly named in the question",()=>{
+ const p=planNaturalLanguageQuery("average unit price by Store",{headers:["Sales","Unit_Price","Store"],metric:"Sales",numericColumns:["Sales","Unit_Price"],dimensionColumns:["Store"]});
+ assert.equal(p.metricColumn,"Unit_Price");
+});
