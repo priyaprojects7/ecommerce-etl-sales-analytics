@@ -35,7 +35,10 @@ function buildForecast(rows, options = {}) {
   const buckets = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     const date = new Date(dateAccessor(row));
-    const rawValue = valueAccessor(row);\n    const textValue = String(rawValue ?? "").trim();\n    const normalized = textValue.startsWith("(") && textValue.endsWith(")") ? "-" + textValue.slice(1, -1) : textValue;\n    const value = typeof rawValue === "number" ? rawValue : Number(normalized.replace(/[$,%\\s,]/g, ""));
+    const rawValue = valueAccessor(row);
+    const textValue = String(rawValue ?? "").trim();
+    const normalized = textValue.startsWith("(") && textValue.endsWith(")") ? "-" + textValue.slice(1, -1) : textValue;
+    const value = typeof rawValue === "number" ? rawValue : Number(normalized.replace(/[$,%\s,]/g, ""));
     if (!Number.isFinite(date.getTime()) || !Number.isFinite(value)) continue;
     const key = bucketKey(date, granularity);
     buckets.set(key, (buckets.get(key) || 0) + value);
