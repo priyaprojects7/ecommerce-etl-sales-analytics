@@ -19,6 +19,7 @@ function explicitSslMode(value: string) {
 }
 const pool = new Pool({ connectionString: explicitSslMode(connectionString), max: 1, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
 const appUrl = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+const deploymentOrigin = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null;
 
 export const auth = betterAuth({
   database: { dialect: new PostgresDialect({ pool }), type: "postgres", schemaName: "pulse_auth" },
