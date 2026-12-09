@@ -491,7 +491,7 @@ export default function Home() {
       }
       return raw;
     });
-    const csv=[headers.map((v:string)=>'"'+String(v).replace(/"/g,'""')+'"').join(","),...cleaned.map(raw=>headers.map((h:string)=>'"'+String(raw[h]??"").replace(/"/g,'""')+'"').join(","))].join("\\n");
+    const csv=[headers.map((v:string)=>'"'+String(v).replace(/"/g,'""')+'"').join(","),...cleaned.map(raw=>headers.map((h:string)=>'"'+String(raw[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download="insightpeer_cleaned_copy.csv";a.click();URL.revokeObjectURL(url);
     setNotice("Exported an approved cleaned copy. Your original uploaded dataset was not changed.");
   }
