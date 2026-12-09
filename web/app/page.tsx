@@ -183,6 +183,11 @@ export default function Home() {
   const [scenarioElasticity,setScenarioElasticity] = useState(-1);
   const [metric,setMetric] = useState("Sales");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [datasetLibrary,setDatasetLibrary] = useState<any[]>([]);
+  const [libraryOpen,setLibraryOpen] = useState(false);
+  const [uploadingFiles,setUploadingFiles] = useState(false);
+  const [uploadProgress,setUploadProgress] = useState({file:"",current:0,total:0,percent:0});
+  const [uploadErrors,setUploadErrors] = useState<string[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const speechRecognitionRef = useRef<any>(null);
   useEffect(()=>{
@@ -373,36 +378,70 @@ export default function Home() {
     datasetProfile.dateColumn ? "A time field ("+datasetProfile.dateColumn+") is available for trend analysis." : "No date field was detected, so time-series analysis is unavailable."
   ];
 
-  async function handleUpload(file?: File) {
-    if(!file) return;
-    try {
-      let raw: RowData[]=[];
-      if(file.name.toLowerCase().endsWith(".csv")) {
-        raw=await new Promise((resolve,reject)=>Papa.parse(file,{header:true,skipEmptyLines:true,complete:r=>resolve(r.data as RowData[]),error:reject}));
-      } else if(file.name.match(/\.(xlsx|xls)$/i)) {
-        const book=XLSX.read(await file.arrayBuffer(),{type:"array"});
-        raw=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{defval:""}) as RowData[];
-      } else if(file.name.endsWith(".json")) {
-        const json=JSON.parse(await file.text());raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
-      } else throw new Error("Use CSV, Excel or JSON for now.");
-      if(!raw.length||!raw[0]||typeof raw[0]!=="object") throw new Error("This file has no readable records. Check that it contains tabular rows with column headers.");
-      const profile=profileDataset(raw,file.name);
-      const {headers,numericColumns,dateColumn,categoricalColumns,dimensionColumns,metric:primaryMeasure,kind}=profile;
-      const normalized=raw.map((row,i)=>normalizeRow(row,i,primaryMeasure,dateColumn)).filter(Boolean) as Order[];
-      if(!normalized.length) throw new Error("This file has no readable data rows after removing empty rows.");
-      profile.rowCount=normalized.length;
-      const persistResponse=await fetch("/api/datasets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:file.name,fileName:file.name,contentType:file.type||"application/octet-stream",records:raw,profile})});
-      const persistData=await persistResponse.json();
-      if(!persistResponse.ok) throw new Error(persistData.error||"The dataset could not be saved to your InsightPeer account.");
-      setSavedDatasetId(persistData.datasetId||null);
-      setDatasetProfile(profile);
-      setRows(normalized);setDataset(file.name);setDatasetVersion(Number(persistData.version)||null);
-      setDatasetVersions(prev=>dataset===file.name?[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(persistData.version))].slice(0,50):[{version:Number(persistData.version),rowCount:normalized.length,createdAt:new Date().toISOString()}]);
-      setRange("All time");setCategory("All categories");setSearch("");setChartFilter(null);
-      const missingDates=dateColumn?normalized.filter(r=>r.date.getTime()===0).length:normalized.length;
-      const warnings=[!primaryMeasure?"no numeric measure found; record counts and categorical analysis are available":"primary measure detected: "+primaryMeasure,missingDates?missingDates+" rows have no recognized date":"",!dimensionColumns.length?"no categorical dimensions detected":"",...(profile.quality?.warnings||[])].filter(Boolean);
-      setNotice("Saved dataset version "+persistData.version+" to your PULSE account. Diagnosed "+kind+" dataset: "+normalized.length.toLocaleString()+" records, "+headers.length+" columns. "+warnings.join("; ")+".");
-    } catch(e:any) {setNotice(e.message||"Could not read this file.");}
+  async function handleUpload(files:FileList|null){
+    if(!files?.length||uploadingFiles)return;
+    const selected=Array.from(files),errors:string[]=[];
+    let lastSavedId:string|null=null;
+    setUploadingFiles(true);setUploadErrors([]);
+    try{
+      let completed=0;
+      for(let i=0;i<selected.length;i++){
+        const file=selected[i],name=file.name.toLowerCase();
+        setUploadProgress({file:file.name,current:i+1,total:selected.length,percent:0});
+        try{
+          if(!/\.(csv|xlsx|xls|json)$/.test(name))throw new Error("Unsupported file type. Use CSV, Excel or JSON.");
+          let raw:RowData[]=[];
+          if(name.endsWith(".csv")){
+            const parsed=await new Promise<Papa.ParseResult<RowData>>((resolve,reject)=>Papa.parse<RowData>(file,{header:true,skipEmptyLines:true,complete:resolve,error:reject}));
+            if(parsed.errors.length)throw new Error(parsed.errors[0].message);
+            raw=parsed.data;
+          }else if(name.endsWith(".xlsx")||name.endsWith(".xls")){
+            const book=XLSX.read(await file.arrayBuffer(),{type:"array"});
+            if(!book.SheetNames.length)throw new Error("Workbook has no worksheets.");
+            raw=XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{defval:""}) as RowData[];
+          }else{
+            const json=JSON.parse(await file.text());
+            raw=Array.isArray(json)?json:(json.data||json.rows||json.records||json.results||json.orders||json.items||[]);
+          }
+          if(!Array.isArray(raw)||!raw.length||!raw[0]||typeof raw[0]!=="object"||Array.isArray(raw[0]))throw new Error("No tabular records with headers were found.");
+          if(raw.length>25000)throw new Error("File exceeds 25,000 rows.");
+          const profile=profileDataset(raw,file.name);
+          const normalized=raw.map((row,j)=>normalizeRow(row,j,profile.metric,profile.dateColumn)).filter(Boolean) as Order[];
+          if(!normalized.length)throw new Error("No readable rows after parsing.");
+          profile.rowCount=normalized.length;
+          const body=JSON.stringify({name:file.name,fileName:file.name,contentType:file.type||"application/octet-stream",records:raw,profile});
+          if(new Blob([body]).size>3500000)throw new Error("Saved upload exceeds 3.5 MB.");
+          const saved=await new Promise<any>((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();xhr.open("POST","/api/datasets");xhr.withCredentials=true;xhr.setRequestHeader("Content-Type","application/json");
+            xhr.upload.onprogress=e=>{if(e.lengthComputable)setUploadProgress({file:file.name,current:i+1,total:selected.length,percent:Math.round(e.loaded/e.total*100)});};
+            xhr.onerror=()=>reject(new Error("Network error while saving."));
+            xhr.onload=()=>{let data:any={};try{data=JSON.parse(xhr.responseText||"{}");}catch{}if(xhr.status<200||xhr.status>=300)reject(new Error(data.error||"Save failed."));else resolve(data);};
+            xhr.send(body);
+          });
+          if(saved?.datasetId)lastSavedId=String(saved.datasetId);
+          completed++;
+          const listResponse=await fetch("/api/datasets?list=1",{credentials:"same-origin"});
+          const listData=await listResponse.json();
+          setDatasetLibrary(Array.isArray(listData.datasets)?listData.datasets:[]);
+
+        }catch(error:any){errors.push(file.name+": "+(error.message||"Upload failed."));}
+      }
+      const response=await fetch("/api/datasets?list=1",{credentials:"same-origin"}),data=await response.json();
+      setDatasetLibrary(Array.isArray(data.datasets)?data.datasets:[]);
+      const latestSavedId=(data.datasets||[]).find((item:any)=>item.id===lastSavedId);
+      if(latestSavedId){
+        const restore=await fetch("/api/datasets?datasetId="+encodeURIComponent(latestSavedId.id),{credentials:"same-origin"});
+        const restored=await restore.json();
+        if(restore.ok&&restored.dataset){
+          const p=profileDataset(restored.dataset.records,restored.dataset.fileName||restored.dataset.name);
+          const rows=restored.dataset.records.map((row:any,j:number)=>normalizeRow(row,j,p.metric,p.dateColumn)).filter(Boolean) as Order[];
+          if(rows.length){p.rowCount=rows.length;setDatasetProfile(p);setRows(rows);setDataset(restored.dataset.name||latestSavedId.name);setSavedDatasetId(latestSavedId.id);setDatasetVersions(restored.dataset.versions||[]);setDatasetVersion(Number(restored.dataset.version)||null);}
+        }
+      }
+      setUploadErrors(errors);
+      setNotice("Uploaded "+completed+" of "+selected.length+" files. "+(errors.length?errors.length+" file(s) need attention.":"All files were saved."));
+    }catch(error:any){setUploadErrors(errors);setNotice(error.message||"Upload failed.");}
+    finally{setUploadingFiles(false);setUploadProgress({file:"",current:0,total:0,percent:0});if(fileRef.current)fileRef.current.value="";}
   }
 
 
@@ -693,9 +732,12 @@ export default function Home() {
       <div className="content">
         <div className="page-heading">
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>{({"Overview":"A clear summary of your dataset, performance, and the main things worth noticing.","Trends & metrics":"See how your selected measure changes over time and compare reporting periods.","Groups & segments":"Compare stores and other groups to see where the measure is highest and lowest.","Measures & fields":"Inspect numeric columns, their distributions, unusual values, and relationships.","Dimensions":"Explore the categories and groups that describe your records.","Explore data":"Search, filter, inspect, and export the original rows in your dataset.","Scenario analysis":"Test a hypothetical change to the selected measure. This is not a forecast.","Reports":"Review the dataset profile, quality checks, and current analysis scope."} as Record<string,string>)[active]}</p></div>
-          <div className="heading-actions">{datasetVersions.length>0&&<label className="dataset-version-picker">Version <select aria-label="Restore dataset version" value={datasetVersion??""} disabled={restoringVersion} onChange={e=>restoreDatasetVersion(Number(e.target.value))}>{datasetVersions.map(v=><option key={v.version} value={v.version}>v{v.version} · {Number(v.rowCount).toLocaleString()} rows</option>)}</select></label>}<button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
+          <div className="heading-actions">{datasetVersions.length>0&&<label className="dataset-version-picker">Version <select aria-label="Restore dataset version" value={datasetVersion??""} disabled={restoringVersion} onChange={e=>restoreDatasetVersion(Number(e.target.value))}>{datasetVersions.map(v=><option key={v.version} value={v.version}>v{v.version} · {Number(v.rowCount).toLocaleString()} rows</option>)}</select></label>}<button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><button className="secondary-btn" disabled={uploadingFiles} onClick={async()=>{const r=await fetch("/api/datasets?list=1",{credentials:"same-origin"});const d=await r.json();setDatasetLibrary(Array.isArray(d.datasets)?d.datasets:[]);setLibraryOpen(true);}}><Boxes size={15}/> Datasets ({datasetLibrary.length})</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" multiple hidden onChange={e=>handleUpload(e.target.files)}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
         <div className="panel" style={{marginTop:14,padding:"13px 18px",fontSize:15,fontWeight:600,color:"#263448"}}>Hi {displayName}, let’s work together.</div>
+        {uploadingFiles&&<div className="notice" aria-live="polite"><div style={{width:"100%"}}><b>Uploading {uploadProgress.file}</b><div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginTop:5}}><span>File {uploadProgress.current} of {uploadProgress.total}</span><span>{uploadProgress.percent}%</span></div><div style={{height:6,background:"rgba(55,70,95,.12)",borderRadius:99,overflow:"hidden",marginTop:7}}><div style={{height:"100%",width:uploadProgress.percent+"%",background:"#8d82cf"}}/></div></div></div>}
+        {uploadErrors.length>0&&<div className="notice" role="alert"><div><b>Some files were skipped</b>{uploadErrors.map((error,i)=><div key={i} style={{fontSize:12,marginTop:5}}>{error}</div>)}</div><button onClick={()=>setUploadErrors([])} aria-label="Dismiss upload errors"><X size={14}/></button></div>}
+        {libraryOpen&&<div role="dialog" aria-modal="true" aria-label="Dataset library" style={{position:"fixed",inset:0,zIndex:1000,background:"rgba(35,48,70,.25)",display:"grid",placeItems:"center",padding:20}}><section className="panel" style={{width:"min(720px,100%)",maxHeight:"80vh",overflow:"auto",padding:24,borderRadius:18}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><div className="eyebrow">WORKSPACE LIBRARY</div><h2>Your datasets</h2></div><button className="icon-btn" onClick={()=>setLibraryOpen(false)} aria-label="Close"><X size={18}/></button></div><p style={{color:"var(--muted)"}}>Saved datasets in your private workspace.</p>{datasetLibrary.length?datasetLibrary.map((item:any)=><div key={item.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,padding:12,borderTop:"1px solid var(--border)"}}><div><b>{item.name}</b><div style={{fontSize:12,color:"var(--muted)"}}>{Number(item.rowCount).toLocaleString()} rows · {(item.columns||[]).length} columns · v{item.version||1}</div></div><div style={{display:"flex",gap:8}}><button className="secondary-btn" onClick={async()=>{const r=await fetch("/api/datasets?datasetId="+encodeURIComponent(item.id),{credentials:"same-origin"});const d=await r.json();if(r.ok&&d.dataset){const p=profileDataset(d.dataset.records,d.dataset.fileName||d.dataset.name);const rows=d.dataset.records.map((row:any,j:number)=>normalizeRow(row,j,p.metric,p.dateColumn)).filter(Boolean) as Order[];p.rowCount=rows.length;setDatasetProfile(p);setRows(rows);setDataset(d.dataset.name||d.dataset.fileName);setSavedDatasetId(item.id);setDatasetVersions(d.dataset.versions||[]);setDatasetVersion(Number(d.dataset.version)||null);setLibraryOpen(false);setNotice("Opened "+d.dataset.name+".");}else setNotice(d.error||"Could not open dataset.");}}>Open</button><button className="icon-btn" aria-label={"Delete "+item.name} onClick={async()=>{if(!window.confirm("Delete "+item.name+" and its saved versions?"))return;const r=await fetch("/api/datasets?datasetId="+encodeURIComponent(item.id),{method:"DELETE",credentials:"same-origin"});const d=await r.json();if(r.ok){setDatasetLibrary(prev=>prev.filter(x=>x.id!==item.id));if(savedDatasetId===item.id)setSavedDatasetId(null);}else setNotice(d.error||"Could not delete dataset.");}}><Trash2 size={15}/></button></div></div>):<p>No saved datasets yet.</p>}</section></div>}
         {chartFilter&&<div className="panel" style={{marginTop:12,padding:"10px 14px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}><span style={{fontSize:12,color:"#6d67a5"}}>Chart filter · {chartFilter.field}: <b>{chartFilter.value}</b></span><button className="secondary-btn compact" onClick={()=>setChartFilter(null)}>Clear chart filter</button></div>}{notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss notification"><X size={14}/></button></div>}
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
           {(active==="Trends & metrics"||active==="Groups & segments"||active==="Measures & fields"||active==="Dimensions"||active==="Explore data")&&<AnalyticalWorkspace active={active} rows={rows} profile={datasetProfile} filtered={filtered} onCrossFilter={(field:string,value:string)=>setChartFilter({field,value})}/>}{active==="Scenario analysis"&&<div style={{display:"grid",gap:18}}>
