@@ -270,7 +270,7 @@ export default function Home() {
       groupAccessor:(row:any)=>dimension&&row.raw?row.raw[dimension]:row.category
     });
   },[filtered,investigationPeriodDays,datasetProfile]);
-  const forecastResult = useMemo(()=>{
+  const forecastResult: any = useMemo(()=>{
     const metric=datasetProfile.metric;
     if(!datasetProfile.dateColumn)return {ready:false,reason:"A date or time field is required for forecasting.",bucketCount:0};
     return buildForecast(filtered,{
