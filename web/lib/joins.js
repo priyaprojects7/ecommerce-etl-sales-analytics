@@ -6,7 +6,7 @@ function detectJoinKeys(leftRows,rightRows){
  const leftHeaders=Object.keys(left[0]||{}),rightHeaders=Object.keys(right[0]||{}),candidates=[];
  for(const leftKey of leftHeaders)for(const rightKey of rightHeaders){
   const same=normalizeHeader(leftKey)===normalizeHeader(rightKey);
-  if(!same)continue;
+  if(!same||/(email|phone|address|ssn|socialsecurity|dateofbirth|fullname)/i.test(leftKey+" "+rightKey))continue;
   const leftValues=new Set(left.map(r=>normalizeValue(r[leftKey])).filter(Boolean));
   const rightValues=new Set(right.map(r=>normalizeValue(r[rightKey])).filter(Boolean));
   const matched=[...leftValues].filter(v=>rightValues.has(v)).length;
