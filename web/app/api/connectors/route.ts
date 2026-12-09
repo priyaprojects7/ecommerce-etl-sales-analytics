@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Pool } from "pg";
 import { auth } from "../../../lib/auth";
+import { getDb } from "../../../lib/db";
 import { profileDataset } from "../../../lib/profile";
 import { getConnectorCatalog } from "../../../lib/connector-registry";
 
@@ -12,6 +13,7 @@ async function requireUser(request:NextRequest){
  const session=await auth.api.getSession({headers:request.headers});
  return session?.user||null;
 }
+async function isWorkspaceOwner(userId:string){const sql=getDb();const rows=await sql`SELECT id FROM pulse_workspace_memberships WHERE user_id = ${userId} AND role = 'owner' LIMIT 1`;return Boolean(rows[0]?.id);}
 async function withSource<T>(work:(client:any)=>Promise<T>):Promise<T>{
  const connectionString=process.env.SOURCE_DATABASE_URL;
  if(!connectionString)throw new Error("PostgreSQL source is not configured. Add SOURCE_DATABASE_URL to the server environment.");
@@ -24,7 +26,8 @@ async function withSource<T>(work:(client:any)=>Promise<T>):Promise<T>{
 export async function GET(request:NextRequest){
  try{
   if(!process.env.DATABASE_URL||!process.env.BETTER_AUTH_SECRET)return NextResponse.json({error:"Authentication is not configured."},{status:503});
-  if(!await requireUser(request))return NextResponse.json({error:"Please sign in to view data connectors."},{status:401});
+  const user=await requireUser(request);if(!user)return NextResponse.json({error:"Please sign in to view data connectors."},{status:401});
+  if(!await isWorkspaceOwner(user.id))return NextResponse.json({error:"Only a workspace owner can inspect configured external data sources."},{status:403});
   const catalog=getConnectorCatalog(process.env);
   if(process.env.SOURCE_DATABASE_URL){
    try{
@@ -39,6 +42,7 @@ export async function POST(request:NextRequest){
  try{
   if(!process.env.DATABASE_URL||!process.env.BETTER_AUTH_SECRET)return NextResponse.json({error:"Authentication is not configured."},{status:503});
   const user=await requireUser(request);if(!user)return NextResponse.json({error:"Please sign in to import from a source."},{status:401});
+  if(!await isWorkspaceOwner(user.id))return NextResponse.json({error:"Only a workspace owner can import from configured external sources."},{status:403});
   const body=await request.json();const schema=String(body.schema||"public");const table=String(body.table||"");
   if(!/^[a-zA-Z_][a-zA-Z0-9_$]{0,62}$/.test(schema)||!/^[a-zA-Z_][a-zA-Z0-9_$]{0,62}$/.test(table))return NextResponse.json({error:"Choose a valid schema and table from the source catalog."},{status:400});
   const result=await withSource(async client=>{
