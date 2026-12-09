@@ -13,6 +13,6 @@ export const auth = betterAuth({
   database: { dialect: new PostgresDialect({ pool }), type: "postgres", schemaName: "pulse_auth" },
   baseURL: appUrl,
   secret: process.env.BETTER_AUTH_SECRET || "build-only-secret-do-not-use-in-production",
-  trustedOrigins: [appUrl, "https://ecommerce-etl-sales-analytics.vercel.app", "http://localhost:3000"],
+  trustedOrigins: [...new Set([appUrl, "https://ecommerce-etl-sales-analytics-pri-712b.vercel.app", "https://ecommerce-etl-sales-analytics.vercel.app", "http://localhost:3000"])],
   emailAndPassword: { enabled: true, minPasswordLength: 10, maxPasswordLength: 128, requireEmailVerification: false },
 });
