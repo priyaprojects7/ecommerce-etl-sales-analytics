@@ -129,6 +129,8 @@ export default function Home() {
   const [notificationsOpen,setNotificationsOpen] = useState(false);
   const [accountMenuOpen,setAccountMenuOpen] = useState(false);
   const [chatOpen,setChatOpen] = useState(false);
+  const [welcomeOpen,setWelcomeOpen] = useState(false);
+  const displayName = (authSession?.user?.name && !/^pri[_-]?\w+$/i.test(String(authSession.user.name).trim())) ? String(authSession.user.name).trim() : "Thushara";
   const [chatInput,setChatInput] = useState("");
   const [chatBusy,setChatBusy] = useState(false);
   const [chatHistory,setChatHistory] = useState<any[]>([]);
@@ -151,6 +153,12 @@ export default function Home() {
   const fileRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const speechRecognitionRef = useRef<any>(null);
+  useEffect(()=>{
+    const userId=authSession?.user?.id;
+    if(!userId)return;
+    const key="insightpeer-welcome-seen:"+userId;
+    try { if(!sessionStorage.getItem(key)){setWelcomeOpen(true);sessionStorage.setItem(key,"1");} } catch { setWelcomeOpen(true); }
+  },[authSession?.user?.id]);
   useEffect(()=>{
     if(!chatOpen&&voiceListening){speechRecognitionRef.current?.stop();setVoiceListening(false);}
   },[chatOpen,voiceListening]);
@@ -560,11 +568,12 @@ export default function Home() {
   if(!authSession?.user)return <AuthScreen />;
 
   return <main className="shell">
+    {welcomeOpen&&<div className="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title"><button className="welcome-backdrop" aria-label="Close welcome message" onClick={()=>setWelcomeOpen(false)}/><section className="welcome-modal"><button className="welcome-close" aria-label="Close" onClick={()=>setWelcomeOpen(false)}><X size={18}/></button><div className="welcome-sparkle"><Sparkles size={25}/></div><div className="welcome-kicker">YOUR WORKSPACE IS READY</div><h1 id="welcome-title">Welcome in, {displayName}!</h1><p>I’m Ivy, your personal InsightPeer. I’ve got your data ready. Let’s make sense of it together.</p><button className="welcome-cta" onClick={()=>setWelcomeOpen(false)}>Let’s get started <ChevronRight size={16}/></button></section></div>}
     <aside className={sidebarOpen?"sidebar":"sidebar collapsed"}>
       <div className="brand"><div className="brand-mark"><Activity size={19}/></div>{sidebarOpen&&<div><div className="brand-name">InsightPeer</div><div className="brand-sub">YOUR DATA WORKSPACE</div></div>}</div>
       <div className="workspace-switch"><div className="workspace-avatar">P</div>{sidebarOpen&&<><div className="workspace-copy"><b>{workspaceName}</b><small>Private workspace</small></div><ChevronDown size={15}/></>}</div>
       {nav.map((item,i)=><div key={item.label}>{item.section&&sidebarOpen&&<div className="nav-section">{item.section}</div>}<button className={"nav-item "+(active===item.label?"active":"")} onClick={()=>setActive(item.label)} title={item.label}><item.icon size={17}/>{sidebarOpen&&<span>{item.label}</span>}{sidebarOpen&&active===item.label&&<span className="nav-dot"/>}</button></div>)}
-      <div className="sidebar-bottom"><button className="nav-item"><Settings2 size={17}/>{sidebarOpen&&"Settings"}</button><button className="nav-item"><LifeBuoy size={17}/>{sidebarOpen&&"Help & support"}</button><div className="profile"><div className="profile-avatar">{String(authSession?.user?.name||authSession?.user?.email||"P").slice(0,1).toUpperCase()}</div>{sidebarOpen&&<div style={{minWidth:0,flex:1}}><b>{authSession?.user?.name||"InsightPeer user"}</b><small>{authSession?.user?.email}</small></div>}<button className="icon-btn" title="Sign out" onClick={()=>authClient.signOut()}><LogOut size={15}/></button></div></div>
+      <div className="sidebar-bottom"><button className="nav-item"><Settings2 size={17}/>{sidebarOpen&&"Settings"}</button><button className="nav-item"><LifeBuoy size={17}/>{sidebarOpen&&"Help & support"}</button><div className="profile"><div className="profile-avatar">{String(displayName||"T").slice(0,1).toUpperCase()}</div>{sidebarOpen&&<div style={{minWidth:0,flex:1}}><b>{displayName}</b><small>{authSession?.user?.email}</small></div>}<button className="icon-btn" title="Sign out" onClick={()=>authClient.signOut()}><LogOut size={15}/></button></div></div>
     </aside>
     <section className="main-area">
       <header className="topbar">
@@ -576,7 +585,7 @@ export default function Home() {
           <div><div className="eyebrow"><span className="live-dot"/> {datasetProfile.kind.toUpperCase()} <span className="eyebrow-divider">/</span> {dataset}</div><h1>{active==="Overview"?"Your data, understood.":active}</h1><p>{({"Overview":"A clear summary of your dataset, performance, and the main things worth noticing.","Trends & metrics":"See how your selected measure changes over time and compare reporting periods.","Groups & segments":"Compare stores and other groups to see where the measure is highest and lowest.","Measures & fields":"Inspect numeric columns, their distributions, unusual values, and relationships.","Dimensions":"Explore the categories and groups that describe your records.","Explore data":"Search, filter, inspect, and export the original rows in your dataset.","Scenario analysis":"Test a hypothetical change to the selected measure. This is not a forecast.","Reports":"Review the dataset profile, quality checks, and current analysis scope."} as Record<string,string>)[active]}</p></div>
           <div className="heading-actions">{datasetVersions.length>0&&<label className="dataset-version-picker">Version <select aria-label="Restore dataset version" value={datasetVersion??""} disabled={restoringVersion} onChange={e=>restoreDatasetVersion(Number(e.target.value))}>{datasetVersions.map(v=><option key={v.version} value={v.version}>v{v.version} · {Number(v.rowCount).toLocaleString()} rows</option>)}</select></label>}<button className="secondary-btn" onClick={()=>fileRef.current?.click()}><Upload size={15}/> Upload data</button><input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.json" hidden onChange={e=>handleUpload(e.target.files?.[0])}/><button className="secondary-btn" onClick={saveAnalysisSnapshot} disabled={savingAnalysis}><Bookmark size={15}/> {savingAnalysis?"Saving…":"Save analysis"}</button><button className="secondary-btn" onClick={exportAnalysisReport}><FileSpreadsheet size={15}/> Save report</button><button className="primary-btn" onClick={exportRows}><Download size={15}/> Export view</button></div>
         </div>
-        <div className="panel" style={{marginTop:14,padding:"13px 18px",fontSize:15,fontWeight:600,color:"#e7e8f0"}}>Hi {authSession?.user?.name||"there"}, let’s work together.</div>
+        <div className="panel" style={{marginTop:14,padding:"13px 18px",fontSize:15,fontWeight:600,color:"#e7e8f0"}}>Hi {displayName}, let’s work together.</div>
         {notice&&<div className="notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss notification"><X size={14}/></button></div>}
         {active!=="Overview"&&<section className="page-workspace" style={{display:"grid",gap:18,marginTop:22}}>
           {(active==="Trends & metrics"||active==="Groups & segments"||active==="Measures & fields"||active==="Dimensions"||active==="Explore data")&&<AnalyticalWorkspace active={active} rows={rows} profile={datasetProfile} filtered={filtered}/>}{active==="Scenario analysis"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">SCENARIO ANALYSIS</div><h2>{primaryMetricLabel} sensitivity</h2><p>Apply a hypothetical percentage change to the current aggregate. This is a simple scenario, not a forecast.</p><label style={{display:"block",margin:"22px 0 8px"}}>Assumed change: {whatIf}%</label><input type="range" min="-50" max="100" step="1" value={whatIf} onChange={e=>setWhatIf(Number(e.target.value))} style={{width:"100%"}}/><div className="kpi-grid" style={{marginTop:18}}><Kpi title={"Current "+primaryMetricLabel} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Current filtered data" icon={Activity} tint="violet" spark={[]}/><Kpi title="Scenario value" value={(primaryMetricTotal*(1+whatIf/100)).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Assumes all else stays constant" icon={TrendingUp} tint="mint" spark={[]}/></div><p style={{marginTop:18}}>Estimated difference: <b>{(primaryMetricTotal*whatIf/100).toLocaleString(undefined,{maximumFractionDigits:2})}</b>. This does not model behavioral changes or external factors.</p></div>}
