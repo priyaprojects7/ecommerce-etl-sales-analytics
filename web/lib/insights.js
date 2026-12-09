@@ -54,7 +54,7 @@ function discoverInsights(rows, options = {}) {
   for(let i=0;i<Math.min(keys.length,8);i++)for(let j=i+1;j<Math.min(keys.length,8);j++){
     const pairs=source.map(r=>[number(r.raw?.[keys[i]]),number(r.raw?.[keys[j]])]).filter(p=>p[0]!==null&&p[1]!==null);
     const corr=pearson(pairs.map(p=>p[0]),pairs.map(p=>p[1]));
-    if(corr!==null&&Math.abs(corr)>=.8)findings.push({type:"relationship",severity:Math.abs(corr)>=.95?"high":"medium",title:"Strong relationship between "+keys[i]+" and "+keys[j],summary="These fields move together in the selected records (correlation "+corr.toFixed(2)+").",evidence:{fieldA:keys[i],fieldB:keys[j],correlation:corr,pairs:pairs.length},caveat:"Correlation describes association; it does not show that one field causes the other."});
+    if(corr!==null&&Math.abs(corr)>=.8)findings.push({type:"relationship",severity:Math.abs(corr)>=.95?"high":"medium",title:"Strong relationship between "+keys[i]+" and "+keys[j],summary:"These fields move together in the selected records (correlation "+corr.toFixed(2)+").",evidence:{fieldA:keys[i],fieldB:keys[j],correlation:corr,pairs:pairs.length},caveat:"Correlation describes association; it does not show that one field causes the other."});
   }
   const rank={high:0,medium:1,low:2};
   return findings.sort((a,b)=>rank[a.severity]-rank[b.severity]).slice(0,10);
