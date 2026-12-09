@@ -2,7 +2,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {simulateScenario}=require("./scenario");
 test("projects revenue, cost, profit and margin with demand response",()=>{
- const x=simulateScenario({revenue:10000,cost:6000,units:100,priceChangePct:10,costChangePct:5,demandElasticity:-1});
+ const x=simulateScenario({revenue:10000,cost:6000,costAvailable:true,units:100,priceChangePct:10,costChangePct:5,demandElasticity:-1});
  assert.ok(x.projected.units<100);
  assert.ok(x.projected.revenue>0);
  assert.ok(x.projected.cost>0);
