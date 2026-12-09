@@ -131,7 +131,7 @@ export default function Home() {
   const [accountMenuOpen,setAccountMenuOpen] = useState(false);
   const [chatOpen,setChatOpen] = useState(false);
   const [welcomeOpen,setWelcomeOpen] = useState(false);
-  const displayName = (authSession?.user?.name && !/^pri[_-]?\w+$/i.test(String(authSession.user.name).trim())) ? String(authSession.user.name).trim() : "Thushara";
+  const displayName = String(authSession?.user?.name || "").trim() || "there";
   const [chatInput,setChatInput] = useState("");
   const [chatBusy,setChatBusy] = useState(false);
   const [chatHistory,setChatHistory] = useState<any[]>([]);
@@ -571,7 +571,7 @@ export default function Home() {
   if(!authSession?.user)return <AuthScreen />;
 
   return <main className="shell">
-    {welcomeOpen&&<div className="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title"><button className="welcome-backdrop" aria-label="Close welcome message" onClick={()=>setWelcomeOpen(false)}/><section className="welcome-modal"><button className="welcome-close" aria-label="Close" onClick={()=>setWelcomeOpen(false)}><X size={18}/></button><div className="welcome-sparkle"><Sparkles size={25}/></div><div className="welcome-kicker">YOUR WORKSPACE IS READY</div><h1 id="welcome-title">Welcome in, {displayName}!</h1><p>I’m Ivy, your personal InsightPeer. I’ve got your data ready. Let’s make sense of it together.</p><button className="welcome-cta" onClick={()=>setWelcomeOpen(false)}>Let’s get started <ChevronRight size={16}/></button></section></div>}
+    {welcomeOpen&&<div className="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title"><button className="welcome-backdrop" aria-label="Close welcome message" onClick={()=>setWelcomeOpen(false)}/><section className="welcome-modal"><button className="welcome-close" aria-label="Close" onClick={()=>setWelcomeOpen(false)}><X size={18}/></button><div className="welcome-sparkle"><Sparkles size={25}/></div><div className="welcome-kicker">YOUR WORKSPACE IS READY</div><h1 id="welcome-title">Hey, {displayName}!</h1><p>I’m Ivy, your personal AI insight partner at InsightPeer. I’ve got your data ready. What would you like to explore today?</p><button className="welcome-cta" onClick={()=>setWelcomeOpen(false)}>Let’s get started <ChevronRight size={16}/></button></section></div>}
     <aside className={sidebarOpen?"sidebar":"sidebar collapsed"}>
       <div className="brand"><div className="brand-mark"><Activity size={19}/></div>{sidebarOpen&&<div><div className="brand-name">InsightPeer</div><div className="brand-sub">YOUR DATA WORKSPACE</div></div>}</div>
       <div className="workspace-switch"><div className="workspace-avatar">P</div>{sidebarOpen&&<><div className="workspace-copy"><b>{workspaceName}</b><small>Private workspace</small></div><ChevronDown size={15}/></>}</div>
