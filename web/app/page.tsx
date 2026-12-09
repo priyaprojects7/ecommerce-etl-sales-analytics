@@ -130,7 +130,7 @@ export default function Home() {
   const [accountMenuOpen,setAccountMenuOpen] = useState(false);
   const [chatOpen,setChatOpen] = useState(false);
   const [welcomeOpen,setWelcomeOpen] = useState(false);
-  const displayName = (authSession?.user?.name && !/^pri[_-]?\w+$/i.test(String(authSession.user.name).trim())) ? String(authSession.user.name).trim() : "Thushara";
+  const displayName = String(authSession?.user?.name || "").trim() || "there";
   const [chatInput,setChatInput] = useState("");
   const [chatBusy,setChatBusy] = useState(false);
   const [chatHistory,setChatHistory] = useState<any[]>([]);
