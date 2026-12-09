@@ -355,9 +355,9 @@ export default function Home() {
   const automatedInsights = useMemo(()=>discoverInsights(filtered,{valueAccessor:(row:any)=>row.raw?.[datasetProfile.metric]??row.sales,dateAccessor:(row:any)=>datasetProfile.dateColumn?row.raw?.[datasetProfile.dateColumn]??row.date:row.date,groupAccessor:(row:any)=>{const field=datasetProfile.dimensionColumns?.[0];return field?row.raw?.[field]??"Unspecified": "All records";},metricLabel:datasetProfile.metric||"Record count",numericColumns:datasetProfile.numericColumns||[]}),[filtered,datasetProfile]);
   const insightSummary = useMemo(()=>{
     const numeric=datasetProfile.numericColumns||[],dimensions=datasetProfile.dimensionColumns||[],metric=datasetProfile.metric;
-    const values=filtered.map((row:any)=>metric==="Record count"?1:Number(String(row.raw?.[metric]??row.sales??"").replace(/[$,%\\s,]/g,""))).filter((v:number)=>Number.isFinite(v));
+    const values=filtered.map((row:any)=>metric==="Record count"?1:Number(String(row.raw?.[metric]??row.sales??"").replace(/[$,%\s,]/g,""))).filter((v:number)=>Number.isFinite(v));
     const total=values.reduce((a:number,b:number)=>a+b,0),average=values.length?total/values.length:0;
-    const missing=filtered.reduce((sum:number,row:any)=>sum+(datasetProfile.headers||[]).filter((field:string)=>row.raw?.[field]===null||row.raw?.[field]===undefined||String(row.raw?.[field]).trim()==="").length,0),0);
+    const missing=filtered.reduce((sum:number,row:any)=>sum+(datasetProfile.headers||[]).filter((field:string)=>row.raw?.[field]===null||row.raw?.[field]===undefined||String(row.raw?.[field]).trim()==="").length,0);
     const cells=filtered.length*(datasetProfile.headers||[]).length;
     return {records:filtered.length,fields:(datasetProfile.headers||[]).length,numeric:numeric.length,dimensions:dimensions.length,metric:metric||"Record count",valid:values.length,total,average,missing,missingPercent:cells?missing/cells*100:0,dateField:datasetProfile.dateColumn||null};
   },[filtered,datasetProfile]);
