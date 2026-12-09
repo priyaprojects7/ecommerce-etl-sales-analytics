@@ -23,3 +23,8 @@ test("inner join excludes unmatched rows",()=>{
 test("rejects joins that exceed the configured row cap",()=>{
  assert.throws(()=>joinDatasets([{id:"A"},{id:"A"}],[{id:"A",x:1},{id:"A",x:2}],{leftKey:"id",rightKey:"id",maxRows:3}),/safety limit/);
 });
+
+test("does not suggest direct personal contact fields as join keys",()=>{
+ const left=[{email:"a@example.com"},{email:"b@example.com"}],right=[{email:"a@example.com"},{email:"b@example.com"}];
+ assert.equal(detectJoinKeys(left,right).length,0);
+});
