@@ -1,33 +1,36 @@
 # InsightPeer
 
-InsightPeer is a browser-based analytics workspace for exploring uploaded business data. It combines an interactive dashboard with Ivy, an AI data assistant that helps explain metrics, investigate changes, and answer questions about the active dataset.
+InsightPeer is a browser-based analytics workspace for exploring business data. It combines interactive dashboards with Ivy, an AI data assistant for questions, evidence-backed KPI investigations, and analysis workflows.
 
-**Live application:** https://ecommerce-etl-sales-analytics-pri-712b.vercel.app/
+**Production application:** https://ecommerce-etl-sales-analytics-pri-712b.vercel.app/
 
-> The repository also contains the original Python e-commerce ETL and Streamlit prototype. The current product is the Next.js application in `web/`.
+The repository also retains the original Python e-commerce ETL and Streamlit prototype. The current InsightPeer product is the Next.js application in `web/`.
 
-## What InsightPeer does
+## Product capabilities
 
-- Upload CSV, Excel and JSON datasets and inspect their structure.
-- Profile fields, identify dimensions and numeric measures, and review missing values, duplicates, parsing issues and possible personal-information columns.
-- Explore summary metrics, trends, grouped results and interactive charts.
-- Filter the dashboard and use chart selections to narrow the data being analysed.
-- Ask Ivy questions in plain language about the active dataset.
-- Generate and review charts, export filtered records and save analysis snapshots.
-- Compare recent and previous time periods and inspect which groups contribute most to a measured change.
-- Use account-based sign-in and private workspaces. Saved analysis snapshots are stored in Neon.
+- Import CSV, Excel and JSON files, upload multiple files, and keep datasets in a private workspace library.
+- Profile fields, identify likely dimensions and measures, and review missing values, duplicates, parsing issues and possible personal information.
+- Explore KPIs, trends, grouped summaries and interactive charts. Dashboard filters and chart selections narrow the active analysis.
+- Save and reapply named filter views in the browser.
+- Review statistical outliers and data-quality findings. Preview supported text-cleaning actions and export a separate cleaned CSV; source datasets are not overwritten.
+- Compare periods and investigate the largest segment contributions to a KPI change. Ivy can explain quantified contributors and show supporting investigation evidence. Contributions are descriptive and do not establish causation.
+- Discover trends, unusual observations, segment concentration and numeric relationships automatically. Findings include supporting evidence and caveats.
+- Build baseline time-series forecasts with a held-out backtest, error measures and approximate uncertainty ranges. The current model is a linear-trend baseline; it does not model seasonality, holidays or external events.
+- Test business scenarios by adjusting price, discounts, unit costs and assumed demand elasticity. Profit and margin are shown only when cost data is available. Scenario estimates are separate from forecasts.
+- Ask common natural-language aggregate questions in the SQL workspace. It generates a parameterized, read-only query preview for supported totals, averages, counts and grouping operations. Arbitrary SQL is not accepted.
+- Detect candidate relationships between saved datasets and preview inner or left joins using exact-value overlap. Join results are capped and saved as a new dataset; source datasets remain unchanged.
+- Use the connector workspace to see which sources are actually configured. A manual, read-only PostgreSQL import is available only when the server-side `SOURCE_DATABASE_URL` is configured and the user has workspace-owner access.
+- Sign in to private workspaces. Saved datasets and analysis snapshots are stored in Neon.
 
-### Features in the current development branch
+## Connector availability
 
-The development branch adds further analysis tools that are not necessarily available in the live production version yet:
+CSV, Excel and JSON file imports and Neon workspace storage are supported. PostgreSQL source import is a manual snapshot workflow, not a live connection with automatic refresh. MySQL, Snowflake, Google Sheets and Amazon S3 are listed as future providers but their adapters are not implemented. Scheduled refresh and external alert notifications are not enabled. The app must not be treated as supporting a provider until its adapter, credentials, and end-to-end tests exist.
 
-- Save and reapply up to 20 named filter views in the current browser.
-- Screen a numeric measure for unusual observations using the 1.5× IQR rule. These are review signals, not confirmed errors or fraud.
-- Preview safe text-cleaning actions and export a separate cleaned CSV copy. The uploaded source is left unchanged.
-- Build a time-series forecast with a held-out backtest, MAE/MAPE error measures and approximate uncertainty ranges. The current model is a linear-trend baseline; it does not model seasonality, holidays or external events.
-- Adjust Ivy's period comparison and run it against the currently filtered records.
+## Forecasting and analytical limits
 
-These tools are still being tested. Forecasts and anomaly flags should be treated as prompts for review, not guarantees or proof of cause.
+Forecasts use a simple linear-trend baseline and require enough valid dated observations. They are exploratory estimates, not guarantees. Anomaly flags and data-quality findings are prompts for review, not proof of fraud or data errors. KPI contribution analysis describes which segments account for an observed change; it does not prove why the change happened. Scenario outputs depend on the assumptions shown in the simulator and are not forecasts.
+
+Natural-language SQL currently supports a defined set of safe aggregate and group-by questions over the selected saved dataset. It does not execute arbitrary SQL or perform joins. Multi-dataset joins are a separate workflow in the Data model workspace.
 
 ## Run the web app locally
 
@@ -51,7 +54,7 @@ BETTER_AUTH_SECRET=replace_with_a_random_secret
 BETTER_AUTH_URL=http://localhost:3000
 ```
 
-Use a unique secret, for example generate one with `openssl rand -base64 32`. Keep secrets on the server. Do not use a `NEXT_PUBLIC_` prefix for them or commit `.env.local`. The hosted application is configured by the platform owner; users of the hosted app do not need to provide an API key.
+Generate a unique secret, for example with `openssl rand -base64 32`. Keep secrets server-side. Do not use a `NEXT_PUBLIC_` prefix for secrets or commit `.env.local`. Hosted users do not need to provide an API key.
 
 ### Database and authentication
 
@@ -61,10 +64,11 @@ The web app uses Neon PostgreSQL and Better Auth for email/password authenticati
 2. Apply the SQL migrations in `web/db/migrations/` in order.
 3. Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` for the environment.
 4. Set `OPENAI_API_KEY` and, optionally, `OPENAI_MODEL` for Ivy's server-side AI requests.
+5. Configure `SOURCE_DATABASE_URL` only if enabling the optional read-only PostgreSQL source importer.
 
-Check the database health endpoint at `/api/db/health` after starting the app. Email verification and password-reset email delivery require a configured email provider.
+Check `/api/db/health` after starting the app. Email verification and password-reset delivery require a configured email provider.
 
-## Run tests and build
+## Tests and production build
 
 From the `web/` directory:
 
@@ -74,11 +78,11 @@ npx tsc --noEmit
 npm run build
 ```
 
-## Existing Python ETL prototype
+The GitHub Actions workflow runs the web analytics tests, TypeScript check and Next.js production build on pull requests.
 
-The repository retains the original e-commerce sample-data pipeline, which extracts public DummyJSON data, transforms it with Python and loads reporting tables into DuckDB. Its Streamlit interface is the earlier prototype, separate from the current InsightPeer web app.
+## Original Python ETL prototype
 
-To run the prototype from the repository root:
+The repository retains the original sample-data pipeline, which extracts public DummyJSON data, transforms it with Python and loads reporting tables into DuckDB. Its Streamlit interface is the earlier prototype, separate from the Next.js InsightPeer product.
 
 ```bash
 python -m venv .venv
@@ -90,7 +94,7 @@ streamlit run app.py
 
 On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
 
-**Sample-data limitation:** DummyJSON provides demonstration data, not a merchant's real transaction history. Its carts do not contain genuine purchase dates; any generated dates in the prototype are sample dates for demonstrating time-series views.
+DummyJSON provides demonstration data, not a merchant's real transaction history. Its carts do not contain genuine purchase dates; generated dates in the prototype are sample dates for time-series demonstrations.
 
 ## Project structure
 
@@ -100,16 +104,10 @@ On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.p
 - `app.py` — Streamlit interface for the original prototype.
 - `data/` — local pipeline data and generated warehouse files (not committed).
 
-## Current limitations
+## Release status
 
-- Uploaded datasets are processed in the browser and are not yet stored as complete source files and rows in Neon.
-- Chat history is browser-local and does not sync across devices. Saved analysis snapshots are stored in Neon, but they do not contain the full original dataset.
-- The current upload flow analyses one file at a time; multi-table joins and relationship validation are not yet available.
-- The period investigation describes contributions to a change. It does not establish causation.
-- Detected measures and dimensions are suggestions. Confirm their business meaning before relying on the results.
-- Forecasting uses a simple linear trend baseline and needs enough valid dated observations. It does not account for seasonality or external events.
-- InsightPeer does not yet provide scheduled data refreshes or alert notifications.
+The product-redesign branch contains the capabilities described above. The public production deployment can lag behind that branch until a production deployment is successfully built and verified. A successful preview or GitHub build does not by itself mean the production site has been updated. Check the Vercel production deployment before describing a feature as live.
 
 ## Contributing
 
-Keep changes on a feature branch and run the web tests, TypeScript check and production build before opening or updating a pull request. Do not commit credentials, uploaded customer data or generated local warehouse files.
+Keep changes on a feature branch. Run the web tests, TypeScript check and production build before opening or updating a pull request. Do not commit credentials, uploaded customer data or generated local warehouse files.
