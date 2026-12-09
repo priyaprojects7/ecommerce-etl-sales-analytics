@@ -258,7 +258,6 @@ export default function Home() {
       groupAccessor:(row:any)=>dimension&&row.raw?row.raw[dimension]:row.category
     });
   },[rows,category,statusFilter,search,datasetProfile,chartFilter]);
-  const scenarioResult = useMemo(()=>simulateScenario({revenue:primaryMetricTotal,units:units,cost:hasCost?filtered.reduce((sum,row)=>sum+(Number(row.cost)||0),0):null,costAvailable:hasCost,priceChangePct:scenarioPrice,costChangePct:scenarioCost,discountChangePct:scenarioDiscount,demandElasticity:scenarioElasticity}),[primaryMetricTotal,units,hasCost,filtered,scenarioPrice,scenarioCost,scenarioDiscount,scenarioElasticity]);
   const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
   const isRetailDataset = datasetProfile.kind === "Retail / sales";
   const hasOrderIdentifier = Boolean(datasetProfile.orderIdColumn);
@@ -272,6 +271,7 @@ export default function Home() {
   const primaryMetricTotal = primaryMetricLabel === "Record count" ? filtered.length : totalSales;
   const primaryDimensionLabel = String(datasetProfile.dimensionColumns?.[0] || "Groups");
   const hasCost = filtered.some(r=>r.cost>0);
+  const scenarioResult = useMemo(()=>simulateScenario({revenue:primaryMetricTotal,units:units,cost:hasCost?filtered.reduce((sum,row)=>sum+(Number(row.cost)||0),0):null,costAvailable:hasCost,priceChangePct:scenarioPrice,costChangePct:scenarioCost,discountChangePct:scenarioDiscount,demandElasticity:scenarioElasticity}),[primaryMetricTotal,units,hasCost,filtered,scenarioPrice,scenarioCost,scenarioDiscount,scenarioElasticity]);
   const profit = filtered.reduce((a,r)=>a+(r.sales-r.cost),0);
   const categories = [...new Set(rows.map(r=>r.category))].sort();
   const monthly = useMemo(()=>{
