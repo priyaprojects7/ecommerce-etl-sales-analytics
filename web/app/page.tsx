@@ -438,6 +438,7 @@ export default function Home() {
       total_units:datasetProfile.headers?.some((k:string)=>/(^|_)(quantity|qty|units|units_sold|item_quantity)(_|$)/i.test(k))?filtered.reduce((a,r)=>a+r.qty,0):null,
       total_cost:Number(filtered.reduce((a,r)=>a+r.cost,0).toFixed(2)),
       dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,correlations,
+      change_investigation:investigation?{periodDays:investigation.periodDays,metric:investigation.metric,groupBy:investigation.groupBy,previous:investigation.previous,current:investigation.current,change:investigation.change,changePercent:investigation.changePercent,drivers:investigation.drivers.slice(0,5),method:investigation.method}:null,
       groups:{category:datasetProfile.dimensionColumns?.length?summarize("category"):[],product:datasetProfile.headers?.some((k:string)=>/(^|_)(product|item|sku|product_name|item_name|title)(_|$)/i.test(k))?summarize("product"):[],customer:datasetProfile.headers?.some((k:string)=>/(customer|client|buyer)/i.test(k))?summarize("customer"):[],city:datasetProfile.headers?.some((k:string)=>/(city|location|country)/i.test(k))?summarize("city"):[],month:datasetProfile.dateColumn?summarize("month"):[]}
     };
   },[filtered,datasetProfile]);

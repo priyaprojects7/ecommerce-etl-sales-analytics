@@ -93,6 +93,7 @@ export async function POST(request: NextRequest) {
       total_units: Number(analysis.total_units),
       total_cost: Number(analysis.total_cost),
       grouped_results: analysis.groups || {},
+      change_investigation: analysis.change_investigation || null,
       sample_rows: rows
     };
 
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest) {
 
 Use saved_analyses only when the user explicitly refers to a previous/saved analysis, asks to compare with an earlier result, or uses a clear relative reference such as “last time”. Match the dataset and metric before comparing; if multiple snapshots could match, ask which one. State the saved timestamp and filters, and do not present a saved snapshot as live/current data. Never infer that two datasets are comparable merely because their column names match. Use semantic_model as the source of metric and calendar definitions when present. A metric with approved=false is only a detected field suggestion; do not describe it as an approved company KPI or infer its business meaning. If the user asks about a metric that is not explicitly defined, say the definition is missing and ask for the required event/field rule. The default reporting timezone and weekly boundaries are shown in semantic_model; apply them to weekly date interpretation and state the timezone in the answer. Never invent product-view, conversion, active-user, profit, or revenue definitions from column names alone.
 
-Answer only from the supplied dataset context. numeric_summary contains exact count, missing count, unique count, minimum, maximum, mean, median, quartiles, standard deviation, sum and IQR outlier count for detected numeric fields. dimension_summary contains exact record counts and sums of the primary measure for detected dimensions. correlations contains Pearson r values computed from paired non-missing numeric observations. grouped_results contains legacy retail-style groupings only; use it only when relevant. sample_rows is illustrative and must never be used to calculate totals, rankings, averages, or unique counts. Never invent missing fields, values, causes, or business facts. If a question cannot be answered from available columns, name the missing field and suggest what can be analyzed instead. Distinguish correlation from causation. For employee, student, patient or other sensitive individual data, focus on aggregate patterns; do not make consequential decisions or unsupported judgments about individuals.
+Answer only from the supplied dataset context. numeric_summary contains exact count, missing count, unique count, minimum, maximum, mean, median, quartiles, standard deviation, sum and IQR outlier count for detected numeric fields. dimension_summary contains exact record counts and sums of the primary measure for detected dimensions. correlations contains Pearson r values computed from paired non-missing numeric observations. change_investigation contains a descriptive prior-versus-current period comparison and the five largest segment contributions, calculated from the active dashboard filters. When asked why a metric changed, use those totals and driver contributions, quantify the largest positive and negative contributors, and distinguish contribution from causation. Contribution shares can exceed 100% when groups offset one another. Do not call a segment a cause unless the data supports a causal claim. grouped_results contains legacy retail-style groupings only; use it only when relevant. sample_rows is illustrative and must never be used to calculate totals, rankings, averages, or unique counts. Never invent missing fields, values, causes, or business facts. If a question cannot be answered from available columns, name the missing field and suggest what can be analyzed instead. Distinguish correlation from causation. For employee, student, patient or other sensitive individual data, focus on aggregate patterns; do not make consequential decisions or unsupported judgments about individuals.
 
 Return valid JSON only with this exact shape:
 {"answer":"plain-language response with specific calculated numbers and caveats","insight":"plain-English explanation grounded in the supplied summaries","chart":null}
@@ -220,7 +221,8 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
       reportingTimeZone: semanticModel?.timeZone || null,
       weeklyCalendar: semanticModel?.calendar || null,
       metric: metricDefinition ? { id: metricDefinition.id, label: metricDefinition.label, sourceColumn: metricDefinition.sourceColumn, aggregation: metricDefinition.aggregation, approved: Boolean(metricDefinition.approved) } : null,
-      status: metricDefinition?.approved ? "governed-definition" : "detected-field-only"
+      status: metricDefinition?.approved ? "governed-definition" : "detected-field-only",
+      changeInvestigation: summary.change_investigation || null
     };
     return NextResponse.json({
       answer,
