@@ -271,7 +271,7 @@ export default function Home() {
   const anomalySignals = useMemo(()=>{
     const field=datasetProfile.metric;
     if(!field||field==="Record count")return null;
-    const values=filtered.map(row=>{const raw=row.raw?.[field];if(typeof raw==="number")return Number.isFinite(raw)?{row,value:raw}:null;const text=String(raw??"").trim();if(!text)return null;const cleaned=(text.startsWith("(")&&text.endsWith(")")?"-"+text.slice(1,-1):text).replace(/[$,%\\s,]/g,"");const value=Number(cleaned);return Number.isFinite(value)?{row,value}:null;}).filter((item):item is {row:Order;value:number}=>item!==null).sort((a,b)=>a.value-b.value);
+    const values=filtered.map(row=>{const raw=row.raw?.[field];if(typeof raw==="number")return Number.isFinite(raw)?{row,value:raw}:null;const text=String(raw??"").trim();if(!text)return null;const cleaned=(text.startsWith("(")&&text.endsWith(")")?"-"+text.slice(1,-1):text).replace(/[$,%\s,]/g,"");const value=Number(cleaned);return Number.isFinite(value)?{row,value}:null;}).filter((item):item is {row:Order;value:number}=>item!==null).sort((a,b)=>a.value-b.value);
     if(values.length<4)return {field,count:0,valid:values.length,lower:null,upper:null,median:null,examples:[] as {row:Order;value:number}[]};
     const quantile=(p:number)=>values[Math.floor((values.length-1)*p)].value;
     const q1=quantile(.25),median=quantile(.5),q3=quantile(.75),iqr=q3-q1,lower=q1-1.5*iqr,upper=q3+1.5*iqr;
