@@ -75,10 +75,12 @@ function buildGeneratedChartData(chart, rows) {
       const value = parseNumericValue(row.raw?.[valueField] ?? null);
       if (transactionId === null || transactionId === undefined || String(transactionId).trim() === "" || value === null) return;
       const id = String(transactionId);
-      if (!transactions.has(id)) transactions.set(id, { value: 0, groupLabels: new Map() });
-      const tx = transactions.get(id);
-      tx.value += value;
-      tx.groupLabels.set(groupLabel, sortKey);
+      // Aggregate line items within each group and transaction. This yields
+      // the transaction contribution for that group without dropping orders
+      // that contain items in more than one store/category/month.
+      const key = id + "\u0000" + groupLabel;
+      if (!transactions.has(key)) transactions.set(key, { value: 0, groupLabel, sortKey });
+      transactions.get(key).value += value;
       return;
     }
 
@@ -98,11 +100,8 @@ function buildGeneratedChartData(chart, rows) {
 
   if (aggregation === "average_per_transaction") {
     for (const transaction of transactions.values()) {
-      // If one transaction spans multiple groups, do not attribute its full
-      // value to each group. Only unambiguous single-group transactions are charted.
-      if (transaction.groupLabels.size !== 1) continue;
-      const [[label, sortKey]] = transaction.groupLabels.entries();
-      const entry = grouped.get(label) || { name: label, value: 0, count: 0, sortKey };
+      const label = transaction.groupLabel;
+      const entry = grouped.get(label) || { name: label, value: 0, count: 0, sortKey: transaction.sortKey };
       entry.value += transaction.value;
       entry.count += 1;
       grouped.set(label, entry);
