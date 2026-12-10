@@ -75,8 +75,8 @@ test("calculates per-group transaction averages when an order spans stores", () 
   ];
   const result = buildGeneratedChartData({ chartType: "bar", groupByField: "Store", valueField: "amount", aggregation: "average_per_transaction", transactionField: "order_id" }, rows);
   assert.deepEqual(result.map(({ name, value }) => ({ name, value })), [
-    { name: "A", value: 7.5 },
-    { name: "B", value: 15 }
+    { name: "B", value: 15 },
+    { name: "A", value: 7.5 }
   ]);
 });
 test("excludes blank transaction IDs and invalid amounts", () => {
