@@ -19,10 +19,13 @@ export function answerFromAnalysis(question:string,analysis:Analysis,profile:Ana
   return "Missing values in the current filtered records:\n\n| Column | Missing | % of records |\n|---|---:|---:|\n"+fields.map(x=>"| "+x.field+" | "+number(x.missing)+" | "+(analysis.records?(100*x.missing/analysis.records).toFixed(1)+"%":"n/a")+" |").join("\n")+"\n\nTotal missing cells: "+number(total)+". Each percentage uses the filtered record count as its denominator.";
  }
  if(/\bduplicate|repeated\b/.test(q)){
-  if(/\b(id|identifier|order|transaction|invoice)\b/.test(q)){
-   if(!transactionField)return "I couldn't identify a transaction or order ID column, so I can't report repeated transaction IDs.";
-   const count=analysis.duplicate_ids?.order_repeats;
-   return count===null||count===undefined?"Repeated transaction IDs were not calculated.":"Repeated non-empty values in **"+transactionField+"**: **"+number(Number(count))+"**. This counts extra occurrences beyond the first, not distinct duplicated IDs.";
+  if(/\b(id|identifier|order|transaction|invoice|customer|client|buyer|user)\b/.test(q)){
+   const asksCustomer=/\b(customer|client|buyer|user)\b/.test(q);
+   const field=asksCustomer?customerField:transactionField;
+   const count=asksCustomer?analysis.duplicate_ids?.customer_repeats:analysis.duplicate_ids?.order_repeats;
+   const label=asksCustomer?"customer":"transaction/order";
+   if(!field)return "I couldn't identify a "+label+" ID column, so I can't report repeated "+label+" IDs.";
+   return count===null||count===undefined?"Repeated "+label+" IDs were not calculated.":"Repeated non-empty values in **"+field+"**: **"+number(Number(count))+"**. This counts extra occurrences beyond the first, not distinct duplicated IDs.";
   }
   return "Exact duplicate rows in the current filtered records: **"+number(Number(analysis.duplicate_rows||0))+"**. Rows are compared across all source columns.";
  }
