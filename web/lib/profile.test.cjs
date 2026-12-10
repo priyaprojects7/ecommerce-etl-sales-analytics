@@ -62,3 +62,15 @@ test("reports duplicate IDs, negative values, zero values and invalid dates", ()
   assert.equal(p.quality.fields.amount.numericParseFailures, 0);
   assert.equal(p.quality.fields.Date.missingCount, 1);
 });
+
+test("reports negative, zero, repeated identifier and invalid date quality", () => {
+  const p = profileDataset([
+    { order_id: "A", amount: "-10", event_date: "2025-01-01" },
+    { order_id: "A", amount: "0", event_date: "not-a-date" },
+    { order_id: "B", amount: "5", event_date: "2025-02-01" }
+  ]);
+  assert.equal(p.quality.fields.amount.negativeValueCount, 1);
+  assert.equal(p.quality.fields.amount.zeroValueCount, 1);
+  assert.equal(p.quality.fields.order_id.duplicateValueCount, 1);
+  assert.equal(p.quality.fields.event_date.dateParseFailures, 1);
+});
