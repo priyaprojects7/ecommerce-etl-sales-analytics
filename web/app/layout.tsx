@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PULSE | Company Intelligence",
+  title: "InsightPeer | Data Intelligence",
   description: "An interactive workspace for understanding company performance.",
 };
 
