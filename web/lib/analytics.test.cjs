@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseNumericValue, buildGeneratedChartData } = require("./analytics.js");
+const { parseNumericValue, buildGeneratedChartData, buildGroupDrilldown } = require("./analytics.js");
 
 test("parses currency, percentages, commas and accounting negatives", () => {
   assert.equal(parseNumericValue("$1,250.50"), 1250.5);
@@ -87,4 +87,21 @@ test("excludes blank transaction IDs and invalid amounts", () => {
   ];
   const result = buildGeneratedChartData({ chartType: "bar", valueField: "amount", aggregation: "average_per_transaction", transactionField: "order_id" }, rows);
   assert.deepEqual(result.map(({ name, value }) => ({ name, value })), [{ name: "All records", value: 10 }]);
+});
+
+
+test("drilldown returns only the selected group's source records and exact metrics", () => {
+  const rows = [
+    { id: "1", raw: { Store: "A", amount: "10", order_id: "o1", customer_id: "c1" } },
+    { id: "2", raw: { Store: "A", amount: "20", order_id: "o1", customer_id: "c2" } },
+    { id: "3", raw: { Store: "B", amount: "90", order_id: "o2", customer_id: "c3" } }
+  ];
+  const result = buildGroupDrilldown(rows, { groupField: "Store", groupValue: "A", measureField: "amount", orderField: "order_id", customerField: "customer_id" });
+  assert.equal(result.recordCount, 2);
+  assert.equal(result.validMeasureCount, 2);
+  assert.equal(result.total, 30);
+  assert.equal(result.average, 15);
+  assert.equal(result.uniqueOrders, 1);
+  assert.equal(result.uniqueCustomers, 2);
+  assert.deepEqual(result.rows.map(row => row.id), ["1", "2"]);
 });
