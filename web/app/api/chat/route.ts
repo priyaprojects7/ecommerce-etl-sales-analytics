@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "../../../lib/auth";
+import { answerFromAnalysis } from "../../../lib/ivy-deterministic";
 
 const allowedGroups = new Set(["category", "product", "customer", "city", "month"]);
 const allowedMetrics = new Set(["sales", "orders", "units", "average_order_value"]);
@@ -179,7 +180,8 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
         deterministicAnswer = "Ranked by exact SUM("+requestedField+") grouped by "+requestedDimension+" from the uploaded records.\n\n| "+requestedDimension+" | Total "+requestedField+" | Total units | Unique orders |\n|---|---:|---:|---:|\n"+rows.join("\n");
       }
     }
-    const modelAnswer = deterministicAnswer || String(parsed.answer || "I couldn't form a reliable answer from these fields.");
+    const exactAnswer = answerFromAnalysis(question, analysis, profile);
+    const modelAnswer = deterministicAnswer || exactAnswer || String(parsed.answer || "I couldn't form a reliable answer from these fields.");
     const hasGeneratedChart = Boolean(chart || charts.length);
     const modelRefusedChart = /cannot|can't|unable|not available|not provided|not possible|does not provide|does not contain|lack(s|ing)? the necessary|without a breakdown/i.test(modelAnswer);
     const answer = hasGeneratedChart && modelRefusedChart
