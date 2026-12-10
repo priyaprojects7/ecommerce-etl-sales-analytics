@@ -31,6 +31,11 @@ export async function POST(request: NextRequest) {
       scope: "Numeric summaries and dimension summaries are calculated across every record in the current dashboard filters. The rows array is only a small illustrative sample and must not be used to calculate totals, rankings, means or unique counts.",
       records: Number(analysis.records),
       numeric_summary: analysis.numeric_summary || {},
+      column_quality: analysis.column_quality || {},
+      duplicate_rows: Number(analysis.duplicate_rows || 0),
+      duplicate_ids: analysis.duplicate_ids || {},
+      transaction_totals: analysis.transaction_totals || {},
+      customer_totals: analysis.customer_totals || {},
       dimension_summary: analysis.dimension_summary || {},
       dimension_metric_summaries: analysis.dimension_metric_summaries || {},
       correlations: analysis.correlations || {},
@@ -46,7 +51,12 @@ export async function POST(request: NextRequest) {
       sample_rows: rows
     };
 
+    const profile = analysis.dataset_profile || body.profile || {};
+    const exactAnswer = answerFromAnalysis(question, analysis, profile);
     const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey && exactAnswer) {
+      return NextResponse.json({ answer: exactAnswer, insight: "Calculated directly from the current filtered source records. No language-model estimate was used.", chart: null, charts: [], evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, status: "deterministic-source-calculation" } });
+    }
     if (!apiKey) {
       return NextResponse.json({
         error: "PULSE AI needs an OpenAI API key. Add OPENAI_API_KEY to web/.env.local, restart the app, and try again. Your question history will still be saved in this browser."
@@ -89,7 +99,6 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     if (!raw) return NextResponse.json({ error: "PULSE did not receive an answer. Try asking in a different way." }, { status: 502 });
     const parsed = JSON.parse(raw);
     const q = question.toLowerCase();
-    const profile = analysis.dataset_profile || body.profile || {};
     const numericFields: string[] = Array.isArray(profile.numericColumns) ? profile.numericColumns : [];
     const dimensionFields: string[] = Array.isArray(profile.dimensionColumns) ? profile.dimensionColumns : [];
     const requestedChartType = /\bscatter\b/.test(q) ? "scatter" : /\barea\b/.test(q) ? "area" : /\bline\b|\btrend\b|\bover time\b|\bmonthly\b/.test(q) ? "line" : /\bpie\b|\bdonut\b/.test(q) ? "pie" : /\bbar\b/.test(q) ? "bar" : null;
@@ -180,7 +189,6 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
         deterministicAnswer = "Ranked by exact SUM("+requestedField+") grouped by "+requestedDimension+" from the uploaded records.\n\n| "+requestedDimension+" | Total "+requestedField+" | Total units | Unique orders |\n|---|---:|---:|---:|\n"+rows.join("\n");
       }
     }
-    const exactAnswer = answerFromAnalysis(question, analysis, profile);
     const modelAnswer = deterministicAnswer || exactAnswer || String(parsed.answer || "I couldn't form a reliable answer from these fields.");
     const hasGeneratedChart = Boolean(chart || charts.length);
     const modelRefusedChart = /cannot|can't|unable|not available|not provided|not possible|does not provide|does not contain|lack(s|ing)? the necessary|without a breakdown/i.test(modelAnswer);
