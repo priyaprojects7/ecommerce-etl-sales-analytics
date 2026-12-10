@@ -42,6 +42,7 @@ function buildGeneratedChartData(chart, rows) {
   const valueField = chart.valueField || null;
   const aggregation = chart.aggregation || (chart.metric === "orders" ? "count" : "sum");
   const grouped = new Map();
+  const transactionGroups = new Map();
 
   chartRows.forEach((row) => {
     let groupLabel = "All records";
@@ -55,6 +56,25 @@ function buildGeneratedChartData(chart, rows) {
       const rawValue = row.raw?.[groupField];
       groupLabel = rawValue === null || rawValue === undefined || String(rawValue).trim() === "" ? "Missing" : String(rawValue);
     }
+    if (aggregation === "count_distinct") {
+      const distinctField = chart.countDistinctField;
+      const distinctValue = distinctField ? row.raw?.[distinctField] : null;
+      if (distinctValue === null || distinctValue === undefined || String(distinctValue).trim() === "") return;
+      const entry = grouped.get(groupLabel) || { name: groupLabel, values: new Set(), count: 0, sortKey };
+      entry.values.add(String(distinctValue));
+      entry.count += 1;
+      grouped.set(groupLabel, entry);
+      return;
+    }
+    if (aggregation === "average_per_transaction") {
+      const transactionField = chart.transactionField;
+      const transactionId = transactionField ? row.raw?.[transactionField] : null;
+      const value = parseNumericValue(row.raw?.[valueField] ?? null);
+      if (transactionId === null || transactionId === undefined || String(transactionId).trim() === "" || value === null) return;
+      const key = groupLabel + "\u0000" + String(transactionId);
+      transactionGroups.set(key, { groupLabel, transactionId: String(transactionId), value: (transactionGroups.get(key)?.value || 0) + value, sortKey });
+      return;
+    }
     const value = aggregation === "count" ? 1 : parseNumericValue(row.raw?.[valueField] ?? (valueField === "sales" ? row.sales : null));
     if (aggregation !== "count" && value === null) return;
     const entry = grouped.get(groupLabel) || { name: groupLabel, value: 0, count: 0, sortKey };
@@ -65,9 +85,17 @@ function buildGeneratedChartData(chart, rows) {
     grouped.set(groupLabel, entry);
   });
 
+  if (aggregation === "average_per_transaction") {
+    for (const item of transactionGroups.values()) {
+      const entry = grouped.get(item.groupLabel) || { name: item.groupLabel, value: 0, count: 0, sortKey: item.sortKey };
+      entry.value += item.value;
+      entry.count += 1;
+      grouped.set(item.groupLabel, entry);
+    }
+  }
   const result = [...grouped.values()].map((entry) => ({
     name: entry.name,
-    value: aggregation === "count" ? entry.count : aggregation === "average" && entry.count ? entry.value / entry.count : entry.value,
+    value: aggregation === "count_distinct" ? entry.values.size : aggregation === "count" ? entry.count : (aggregation === "average" || aggregation === "average_per_transaction") && entry.count ? entry.value / entry.count : entry.value,
     sortKey: entry.sortKey,
     records: entry.count
   }));
