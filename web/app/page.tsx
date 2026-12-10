@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { buildGeneratedChartData } from "../lib/analytics";
+import { previewCleaning } from "../lib/cleaning";
 import { profileDataset } from "../lib/profile";
 import { buildSemanticModel } from "../lib/semantic";
 import { buildChangeInvestigation } from "../lib/investigation";
@@ -118,6 +119,10 @@ export default function Home() {
   const [datasetVersions,setDatasetVersions] = useState<any[]>([]);
   const [datasetVersion,setDatasetVersion] = useState<number|null>(null);
   const [restoringVersion,setRestoringVersion] = useState(false);
+  const [cleaningOperation,setCleaningOperation] = useState("remove_exact_duplicates");
+  const [cleaningField,setCleaningField] = useState("");
+  const [cleaningPreview,setCleaningPreview] = useState<any>(null);
+  const [cleaningBusy,setCleaningBusy] = useState(false);
   const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dimensionColumns:["category","product"],headers:["sales","date","category","product"],dateColumn:"date",rowCount:demo.length});
   const semanticModel = useMemo(()=>buildSemanticModel(datasetProfile),[datasetProfile]);
   const [active,setActive] = useState("Overview");
@@ -444,6 +449,37 @@ export default function Home() {
     } finally {setChatBusy(false);}
   }
 
+  function createCleaningPreview() {
+    try {
+      const rawRows=rows.map(row=>row.raw||{});
+      const preview=previewCleaning(rawRows,cleaningOperation,cleaningField);
+      setCleaningPreview(preview);
+      setNotice("Preview ready. Original data has not been changed.");
+    } catch(error:any) { setNotice(error.message||"Could not preview this cleaning operation."); }
+  }
+
+  async function applyCleaningPreview() {
+    if(!cleaningPreview||cleaningBusy)return;
+    if(!currentDatasetId){setNotice("Save this uploaded dataset to your workspace before applying a cleaning operation.");return;}
+    setCleaningBusy(true);
+    try {
+      const raw=cleaningPreview.rows as RowData[];
+      if(!raw.length)throw new Error("This cleaning operation would remove every record. No changes were saved.");
+      const profile=profileDataset(raw,dataset);
+      const normalized=raw.map((row,i)=>normalizeRow(row,i,profile.metric)).filter(Boolean) as Order[];
+      const response=await fetch("/api/datasets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({datasetId:currentDatasetId,name:dataset,fileName:dataset,contentType:"application/json",records:raw,profile})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"The cleaned dataset version could not be saved.");
+      profile.rowCount=normalized.length;
+      setRows(normalized);setDatasetProfile(profile);setDatasetVersion(Number(data.version)||null);
+      setDatasetVersions(prev=>[{version:Number(data.version),rowCount:normalized.length,createdAt:new Date().toISOString()},...prev.filter(v=>Number(v.version)!==Number(data.version))].slice(0,50));
+      setCleaningPreview(null);
+      fetch("/api/datasets?list=1",{credentials:"same-origin"}).then(r=>r.json()).then(data=>setSavedDatasets(Array.isArray(data.datasets)?data.datasets:[])).catch(()=>{});
+      setNotice("Saved cleaned data as version "+data.version+". The previous version is still available in version history.");
+    } catch(error:any) {setNotice(error.message||"Could not apply this cleaning operation.");}
+    finally {setCleaningBusy(false);}
+  }
+
   async function restoreDatasetVersion(version:number) {
     if(!version||restoringVersion)return;
     setRestoringVersion(true);
@@ -659,7 +695,34 @@ export default function Home() {
           {active==="Groups & segments"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">GROUP COMPARISON</div><h2>Records by {primaryDimensionLabel}</h2><p>Groups are compared using the detected primary measure, not assumed sales or revenue.</p><div className="table-wrap"><table><thead><tr><th>Group</th><th>Records</th><th>{primaryMetricLabel} total</th></tr></thead><tbody>{(chatAnalysis.dimension_summary[primaryDimensionLabel]||categoryData.map(v=>({name:v.name,records:0,metric_sum:v.value}))).map((v:any)=><tr key={v.name}><td>{v.name}</td><td>{v.records??"—"}</td><td>{Number(v.metric_sum??v.value??0).toLocaleString(undefined,{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div></div>}
           {active==="Measures & fields"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">NUMERIC FIELD PROFILE</div><h2>Detected measures</h2><p>Descriptive statistics are calculated from non-missing numeric values in the current selection.</p><div className="table-wrap"><table><thead><tr><th>Field</th><th>Count</th><th>Mean</th><th>Median</th><th>Min</th><th>Max</th><th>IQR outliers</th></tr></thead><tbody>{Object.entries(chatAnalysis.numeric_summary).map(([key,v]:any)=><tr key={key}><td>{key}</td><td>{v.count}</td><td>{Number(v.mean??0).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{Number(v.median??0).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{Number(v.min??0).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{Number(v.max??0).toLocaleString(undefined,{maximumFractionDigits:2})}</td><td>{v.iqr_outliers}</td></tr>)}</tbody></table></div><h3>Numeric correlations</h3><div className="table-wrap"><table><thead><tr><th>Field pair</th><th>Pearson r</th><th>Paired values</th></tr></thead><tbody>{Object.entries(chatAnalysis.correlations||{}).map(([key,v]:any)=><tr key={key}><td>{key}</td><td>{v.pearson_r??"Not defined"}</td><td>{v.pairs}</td></tr>)}</tbody></table></div></div>}
           {active==="Dimensions"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">DIMENSION PROFILE</div><h2>Detected categories and groups</h2><p>Values are aggregated by each recognized dimension. Personal identifiers are excluded from AI summaries.</p>{Object.entries(chatAnalysis.dimension_summary).map(([key,values]:any)=><div key={key} style={{marginTop:18}}><h3>{key}</h3><div className="table-wrap"><table><thead><tr><th>Value</th><th>Records</th><th>{primaryMetricLabel} total</th></tr></thead><tbody>{values.map((v:any)=><tr key={v.name}><td>{v.name}</td><td>{v.records}</td><td>{Number(v.metric_sum).toLocaleString(undefined,{maximumFractionDigits:2})}</td></tr>)}</tbody></table></div></div>)}</div>}
-          {active==="Explore data"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">DATA EXPLORER</div><h2>Uploaded records</h2><p>{filtered.length.toLocaleString()} records match the current filters. The original uploaded columns are preserved.</p><div className="table-wrap"><table><thead><tr>{(datasetProfile.headers||["id","date","category","metric"]).map((h:string)=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.slice(0,100).map((r,i)=><tr key={r.id+i}>{(datasetProfile.headers||["id","date","category","metric"]).map((h:string)=><td key={h}>{String(r.raw?.[h]??"")}</td>)}</tr>)}</tbody></table></div><small>Showing the first 100 records. Export view downloads all filtered rows with original columns.</small></div>}
+          {active==="Explore data"&&<div className="panel" style={{padding:24}}>
+            <div className="panel-kicker">DATA EXPLORER</div><h2>Uploaded records</h2>
+            <p>{filtered.length.toLocaleString()} records match the current filters. The original uploaded columns are preserved.</p>
+            <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"end",margin:"14px 0"}}>
+              <label style={{display:"grid",gap:5,fontSize:11}}>Cleaning operation
+                <select value={cleaningOperation} onChange={e=>{setCleaningOperation(e.target.value);setCleaningPreview(null);}} style={{minWidth:220,padding:9,borderRadius:8}}>
+                  <option value="remove_exact_duplicates">Remove exact duplicate rows</option>
+                  <option value="trim_text">Trim text whitespace</option>
+                  <option value="standardize_blanks">Convert blank strings to null</option>
+                  <option value="remove_missing_field">Remove rows missing a selected field</option>
+                </select>
+              </label>
+              {cleaningOperation==="remove_missing_field"&&<label style={{display:"grid",gap:5,fontSize:11}}>Column
+                <select value={cleaningField} onChange={e=>{setCleaningField(e.target.value);setCleaningPreview(null);}} style={{minWidth:180,padding:9,borderRadius:8}}>
+                  <option value="">Choose column</option>{(datasetProfile.headers||[]).map((field:string)=><option key={field} value={field}>{field}</option>)}
+                </select>
+              </label>}
+              <button className="secondary-btn compact" onClick={createCleaningPreview}>Preview changes</button>
+              {cleaningPreview&&<><button className="primary-btn" disabled={cleaningBusy} onClick={applyCleaningPreview}>{cleaningBusy?"Saving…":"Apply as new version"}</button><button className="text-btn" onClick={()=>setCleaningPreview(null)}>Discard preview</button></>}
+              {datasetVersion&&datasetVersion>1&&<button className="text-btn" disabled={restoringVersion} onClick={()=>restoreDatasetVersion(datasetVersion-1)}>Undo by restoring v{datasetVersion-1}</button>}
+            </div>
+            {cleaningPreview&&<div style={{padding:12,background:"#f5f4ff",borderRadius:10,marginBottom:14,fontSize:12,color:"#33314a"}}>
+              <b>Preview only. Your saved data is unchanged.</b>
+              <div style={{display:"flex",gap:18,flexWrap:"wrap",marginTop:7}}><span>Before: {cleaningPreview.before.toLocaleString()} rows</span><span>After: {cleaningPreview.after.toLocaleString()} rows</span><span>Removed: {cleaningPreview.removedRows.toLocaleString()} rows</span><span>Changed: {cleaningPreview.changedRows.toLocaleString()} rows</span></div>
+            </div>}
+            <div className="table-wrap"><table><thead><tr>{(datasetProfile.headers||["id","date","category","metric"]).map((h:string)=><th key={h}>{h}</th>)}</tr></thead><tbody>{filtered.slice(0,100).map((r,i)=><tr key={r.id+i}>{(datasetProfile.headers||["id","date","category","metric"]).map((h:string)=><td key={h}>{String(r.raw?.[h]??"")}</td>)}</tr>)}</tbody></table></div>
+            <small>Showing the first 100 records. Cleaning previews run against the complete loaded dataset, not just these displayed rows. Each applied change creates a new saved version; use version history to restore an earlier one.</small>
+          </div>}
           {active==="Scenario analysis"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">SCENARIO ANALYSIS</div><h2>{primaryMetricLabel} sensitivity</h2><p>Apply a hypothetical percentage change to the current aggregate. This is a simple scenario, not a forecast.</p><label style={{display:"block",margin:"22px 0 8px"}}>Assumed change: {whatIf}%</label><input type="range" min="-50" max="100" step="1" value={whatIf} onChange={e=>setWhatIf(Number(e.target.value))} style={{width:"100%"}}/><div className="kpi-grid" style={{marginTop:18}}><Kpi title={"Current "+primaryMetricLabel} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Current filtered data" icon={Activity} tint="violet" spark={[]}/><Kpi title="Scenario value" value={(primaryMetricTotal*(1+whatIf/100)).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Assumes all else stays constant" icon={TrendingUp} tint="mint" spark={[]}/></div><p style={{marginTop:18}}>Estimated difference: <b>{(primaryMetricTotal*whatIf/100).toLocaleString(undefined,{maximumFractionDigits:2})}</b>. This does not model behavioral changes or external factors.</p></div>}
           {active==="Reports"&&<div className="panel" style={{padding:24}}><div className="panel-kicker">DATASET REPORT</div><h2>Analysis summary</h2><p>Summary of the current dataset and active filters.</p><div className="table-wrap"><table><tbody><tr><th>Dataset type</th><td>{datasetProfile.kind}</td></tr><tr><th>Records</th><td>{filtered.length.toLocaleString()}</td></tr><tr><th>Columns</th><td>{datasetProfile.fieldCount}</td></tr><tr><th>Primary measure</th><td>{primaryMetricLabel}</td></tr><tr><th>Numeric fields</th><td>{(datasetProfile.numericColumns||[]).join(", ")||"None"}</td></tr><tr><th>Dimensions</th><td>{(datasetProfile.dimensionColumns||[]).join(", ")||"None"}</td></tr><tr><th>Exact duplicate rows</th><td>{datasetProfile.quality?.duplicateRows??0}</td></tr><tr><th>Missing cells</th><td>{datasetProfile.quality?.missingCells??0} ({datasetProfile.quality?.missingPercent??0}%)</td></tr></tbody></table></div><button className="primary-btn" onClick={exportRows} style={{marginTop:18}}><Download size={15}/> Export filtered report</button></div>}
 
