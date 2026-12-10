@@ -122,7 +122,8 @@ export default function Home() {
   const [cleaningOperation,setCleaningOperation] = useState("remove_exact_duplicates");
   const [cleaningField,setCleaningField] = useState("");
   const [cleaningPreview,setCleaningPreview] = useState<any>(null);
-  const [cleaningBusy,setCleaningBusy] = useState(false);\n  const [selectedDrilldown,setSelectedDrilldown] = useState<any>(null);
+  const [cleaningBusy,setCleaningBusy] = useState(false);
+  const [selectedDrilldown,setSelectedDrilldown] = useState<any>(null);
   const [datasetProfile,setDatasetProfile] = useState<any>({kind:"Retail / sales",metric:"Sales",numericColumns:["sales"],categoricalColumns:["category","product"],dimensionColumns:["category","product"],headers:["sales","date","category","product"],dateColumn:"date",rowCount:demo.length});
   const semanticModel = useMemo(()=>buildSemanticModel(datasetProfile),[datasetProfile]);
   const [active,setActive] = useState("Overview");
