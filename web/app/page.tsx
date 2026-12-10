@@ -166,7 +166,7 @@ export default function Home() {
   const [chatBusy,setChatBusy] = useState(false);
   const [chatHistory,setChatHistory] = useState<any[]>([]);
   const [chatHistoryLoaded,setChatHistoryLoaded] = useState(false);
-  const [activeChatId,setActiveChatId] = useState("");
+  const [activeChatId,setActiveChatId] = useState("legacy");
   const activeChatHistory = useMemo(()=>chatHistory.filter((m:any)=>(m.conversationId||"legacy")===activeChatId),[chatHistory,activeChatId]);
   const conversations = useMemo(()=>{
     const grouped=new Map<string,any[]>();
