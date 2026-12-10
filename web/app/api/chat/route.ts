@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "../../../lib/auth";
+import { answerFromAnalysis } from "../../../lib/ivy-deterministic";
 
 const allowedGroups = new Set(["category", "product", "customer", "city", "month"]);
 const allowedMetrics = new Set(["sales", "orders", "units", "average_order_value"]);
@@ -30,13 +31,18 @@ export async function POST(request: NextRequest) {
       scope: "Numeric summaries and dimension summaries are calculated across every record in the current dashboard filters. The rows array is only a small illustrative sample and must not be used to calculate totals, rankings, means or unique counts.",
       records: Number(analysis.records),
       numeric_summary: analysis.numeric_summary || {},
+      column_quality: analysis.column_quality || {},
+      duplicate_rows: Number(analysis.duplicate_rows || 0),
+      duplicate_ids: analysis.duplicate_ids || {},
+      transaction_totals: analysis.transaction_totals || {},
+      customer_totals: analysis.customer_totals || {},
       dimension_summary: analysis.dimension_summary || {},
       dimension_metric_summaries: analysis.dimension_metric_summaries || {},
       correlations: analysis.correlations || {},
       date_min: analysis.date_min ?? null,
       date_max: analysis.date_max ?? null,
-      distinct_orders: Number(analysis.distinct_orders),
-      distinct_customers: Number(analysis.distinct_customers),
+      distinct_orders: analysis.distinct_orders == null ? null : Number(analysis.distinct_orders),
+      distinct_customers: analysis.distinct_customers == null ? null : Number(analysis.distinct_customers),
       distinct_products: Number(analysis.distinct_products),
       total_sales: Number(analysis.total_sales),
       total_units: Number(analysis.total_units),
@@ -45,6 +51,12 @@ export async function POST(request: NextRequest) {
       sample_rows: rows
     };
 
+    const profile = analysis.dataset_profile || body.profile || {};
+    const exactAnswer = answerFromAnalysis(question, analysis, profile);
+    const asksForChart = /\b(chart|graph|plot|visuali[sz]e)\b/.test(question.toLowerCase());
+    if (exactAnswer && !asksForChart) {
+      return NextResponse.json({ answer: exactAnswer, insight: "Calculated directly from the current filtered source records. No language-model estimate was used.", chart: null, charts: [], evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, status: "deterministic-source-calculation" } });
+    }
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({
@@ -88,7 +100,6 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     if (!raw) return NextResponse.json({ error: "PULSE did not receive an answer. Try asking in a different way." }, { status: 502 });
     const parsed = JSON.parse(raw);
     const q = question.toLowerCase();
-    const profile = analysis.dataset_profile || body.profile || {};
     const numericFields: string[] = Array.isArray(profile.numericColumns) ? profile.numericColumns : [];
     const dimensionFields: string[] = Array.isArray(profile.dimensionColumns) ? profile.dimensionColumns : [];
     const requestedChartType = /\bscatter\b/.test(q) ? "scatter" : /\barea\b/.test(q) ? "area" : /\bline\b|\btrend\b|\bover time\b|\bmonthly\b/.test(q) ? "line" : /\bpie\b|\bdonut\b/.test(q) ? "pie" : /\bbar\b/.test(q) ? "bar" : null;
@@ -107,12 +118,19 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const requestedDate = profile.dateColumn && (q.includes("month") || q.includes("date") || q.includes("time") || requestedType === "line" || requestedType === "area");
     const groupByField = requestedType === "line" || requestedType === "area" ? profile.dateColumn : (dimensionFields.includes(chartSource?.groupByField) ? chartSource.groupByField : fieldMentioned(dimensionFields) || dimensionFields[0]);
     const valueField = numericFields.includes(chartSource?.valueField) ? chartSource.valueField : fieldMentioned(numericFields) || (profile.metric && profile.metric !== "Record count" ? profile.metric : null);
-    const aggregation = chartSource?.aggregation || (/\baverage|mean\b/.test(q) ? "average" : /\b(count|number of records|how many)\b/.test(q) ? "count" : /\bminimum|min\b/.test(q) ? "min" : /\bmaximum|max\b/.test(q) ? "max" : "sum");
-    const chartValueLabel = aggregation === "count" ? "Record count" : (valueField || "Record count");
+    const transactionField = profile.headers?.find((field: string) => /(^|[_\s-])(order|transaction|invoice)[_\s-]?id($|[_\s-])/i.test(field)) || null;
+    const distinctOrderCount = /\b(orders|transactions|invoices)\b/.test(q) && /\b(count|number|how many|volume)\b/.test(q);
+    const transactionAverage = /\b(average order value|average transaction value|aov)\b/.test(q) && Boolean(transactionField);
+    const aggregation = chartSource?.aggregation || (distinctOrderCount ? "count_distinct" : transactionAverage ? "average_per_transaction" : /\baverage|mean\b/.test(q) ? "average" : /\b(count|number of records|how many)\b/.test(q) ? "count" : /\bminimum|min\b/.test(q) ? "min" : /\bmaximum|max\b/.test(q) ? "max" : "sum");
+    const chartValueLabel = aggregation === "count_distinct" ? "Unique orders" : aggregation === "average_per_transaction" ? "Average transaction value" : aggregation === "count" ? "Record count" : (valueField || "Record count");
     const unsupportedReason = scatterRequested && (!scatterXField || !scatterYField || scatterXField === scatterYField)
       ? "A scatter plot needs two different numeric columns."
       : (requestedType === "line" || requestedType === "area") && (!profile.dateColumn || !analysis.date_min || !analysis.date_max)
       ? "A time-series chart needs a usable date or time column with valid values."
+      : aggregation === "count_distinct" && !transactionField
+      ? "An order-count chart needs a detected order or transaction ID column."
+      : aggregation === "average_per_transaction" && !transactionField
+      ? "An average transaction chart needs a detected order or transaction ID column."
       : (requestedType === "bar" || requestedType === "pie") && !groupByField
       ? "A category comparison needs at least one usable dimension column."
       : !scatterRequested && aggregation !== "count" && (!valueField || !numericFields.includes(valueField))
@@ -124,11 +142,11 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
       if (!unsupportedReason) chart = {
         title: String(chartSource?.title || (scatterRequested ? scatterXField + " vs. " + scatterYField : chartValueLabel + " by " + (groupByField || "record"))).slice(0, 100),
         description: String(chartSource?.description || (scatterRequested ? "Each point represents a record from the current filtered dataset." : aggregation + " of " + chartValueLabel + " grouped by " + groupByField + ". Values are recalculated from the current filters.")).slice(0, 240),
-        chartType: requestedType, groupByField, dateField: profile.dateColumn || null, valueField, aggregation, scatterXField, scatterYField,
+        chartType: requestedType, groupByField, dateField: profile.dateColumn || null, valueField, aggregation, countDistinctField: aggregation === "count_distinct" ? transactionField : null, transactionField: aggregation === "average_per_transaction" ? transactionField : null, scatterXField, scatterYField,
         orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical",
         trace: {
           method: scatterRequested ? "Scatter plot" : aggregation.toUpperCase() + " grouped by " + (groupByField || "all records"),
-          sourceFields: scatterRequested ? [scatterXField, scatterYField] : aggregation === "count" ? [] : [valueField],
+          sourceFields: scatterRequested ? [scatterXField, scatterYField] : aggregation === "count" ? [] : aggregation === "count_distinct" ? [transactionField] : [valueField],
           groupField: scatterRequested ? null : groupByField || null,
           aggregation,
           recordsConsidered: Number(analysis.records),
@@ -179,7 +197,7 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
         deterministicAnswer = "Ranked by exact SUM("+requestedField+") grouped by "+requestedDimension+" from the uploaded records.\n\n| "+requestedDimension+" | Total "+requestedField+" | Total units | Unique orders |\n|---|---:|---:|---:|\n"+rows.join("\n");
       }
     }
-    const modelAnswer = deterministicAnswer || String(parsed.answer || "I couldn't form a reliable answer from these fields.");
+    const modelAnswer = deterministicAnswer || exactAnswer || String(parsed.answer || "I couldn't form a reliable answer from these fields.");
     const hasGeneratedChart = Boolean(chart || charts.length);
     const modelRefusedChart = /cannot|can't|unable|not available|not provided|not possible|does not provide|does not contain|lack(s|ing)? the necessary|without a breakdown/i.test(modelAnswer);
     const answer = hasGeneratedChart && modelRefusedChart

@@ -143,6 +143,41 @@ export async function POST(request: NextRequest) {
     if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh and try again.", stage, buildCommit }, { status: 409 });
     const hash = createHash("sha256").update(serialized).digest("hex");
     const sql = getDb();
+    const existingDatasetId = body.datasetId ? String(body.datasetId) : "";
+    if (existingDatasetId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existingDatasetId)) {
+        return NextResponse.json({ error: "The dataset to version is invalid." }, { status: 400 });
+      }
+      stage = "creating cleaned dataset version";
+      const versionRows = await sql`WITH owned AS (
+          SELECT id FROM pulse_datasets
+          WHERE id = ${existingDatasetId}::uuid AND workspace_id = ${workspaceId} AND status = 'active'
+          FOR UPDATE
+        ), version AS (
+          INSERT INTO pulse_dataset_versions
+            (dataset_id, version_number, content_hash, row_count, schema_snapshot, quality_report)
+          SELECT owned.id,
+            COALESCE((SELECT MAX(v.version_number) FROM pulse_dataset_versions v WHERE v.dataset_id = owned.id), 0) + 1,
+            ${hash}, ${records.length}, ${JSON.stringify({ columns, profile })}::jsonb,
+            ${JSON.stringify(qualityReport)}::jsonb
+          FROM owned
+          RETURNING id, dataset_id, version_number
+        ), stored AS (
+          INSERT INTO pulse_dataset_version_data (dataset_version_id, records, content_bytes)
+          SELECT v.id, ${serialized}::jsonb, ${bytes} FROM version v
+          RETURNING dataset_version_id
+        )
+        UPDATE pulse_datasets d
+        SET row_count = ${records.length}, column_names = ${JSON.stringify(columns)}::jsonb,
+            profile = ${JSON.stringify(profile)}::jsonb, quality_report = ${JSON.stringify(qualityReport)}::jsonb,
+            updated_at = NOW()
+        FROM version v INNER JOIN stored s ON s.dataset_version_id = v.id
+        WHERE d.id = v.dataset_id
+        RETURNING d.id AS dataset_id, v.id AS version_id, v.version_number`;
+      const savedVersion: any = versionRows[0];
+      if (!savedVersion) return NextResponse.json({ error: "Dataset not found in this workspace, or a new version could not be created." }, { status: 404 });
+      return NextResponse.json({ saved: true, datasetId: savedVersion.dataset_id, versionId: savedVersion.version_id, version: Number(savedVersion.version_number), rowCount: records.length, bytes, buildCommit }, { status: 201 });
+    }
     stage = "dataset, version, and record inserts";
     const rows = await sql`WITH dataset AS (
         INSERT INTO pulse_datasets
