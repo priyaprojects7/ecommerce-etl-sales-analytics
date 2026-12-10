@@ -85,8 +85,8 @@ function normalizeRow(raw: RowData, i: number, preferredMeasure?: string | null)
   const measure=preferredMeasure || chosen?.key;
   const measureValue=measure?(parseNumber(raw[measure])??0):1;
   const quantityRaw=find("quantity","qty","units_sold","units","item_quantity");
-  const qty=Math.max(0,parseNumber(quantityRaw)??1);
-  const id=String(find("order_id","employee_id","student_id","patient_id","store","customer_id","invoice_id","transaction_id","id")??"ROW-"+(i+1));
+  const qty=parseNumber(quantityRaw)??1;
+  const id=String(find("order_id","invoice_id","transaction_id","record_id","event_id","id")??"ROW-"+(i+1));
   const categoricalKeys=entries.filter(([k])=>k!==dateKey&&k!==measure&&!numericKeys.some(n=>n.key===k)).map(([k])=>k);
   const identifierKeys=entries.filter(([k])=>/(^|_)(store|employee|student|patient|department|team|region|branch|site|location|group|class|category|segment|id|code)(_|$)/i.test(k)).map(([k])=>k);
   const dimensionKeys=[...new Set([...categoricalKeys,...identifierKeys])].filter(k=>!/(employee.?name|student.?name|patient.?name|customer.?name|(^|_)id(_|$)|identifier|email|phone|address|ssn|social.?security|date.?of.?birth|full.?name)/i.test(k));
