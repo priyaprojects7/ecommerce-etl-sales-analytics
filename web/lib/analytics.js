@@ -48,7 +48,7 @@ function buildGeneratedChartData(chart, rows) {
   chartRows.forEach((row) => {
     let groupLabel = "All records";
     let sortKey = 0;
-    if (groupField === "date" || groupField === chart.dateField || chart.groupBy === "month") {
+    if ((groupField && (groupField === "date" || groupField === chart.dateField)) || chart.groupBy === "month") {
       const date = parseDateValue(row.date) || parseDateValue(row.raw?.[groupField]);
       if (!date) return;
       sortKey = new Date(date.getFullYear(), date.getMonth(), 1).getTime();
