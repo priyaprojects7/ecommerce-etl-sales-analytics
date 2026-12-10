@@ -43,8 +43,8 @@ export default function AuthScreen() {
 
   return <main className="auth-shell">
     <section className="auth-card">
-      <div className="auth-brand"><div className="auth-brand-mark"><Activity size={20}/></div><div><div className="auth-brand-name">PULSE<span>.</span></div><small>DATA INTELLIGENCE</small></div></div>
-      <div className="auth-intro"><div className="auth-eyebrow">YOUR PRIVATE ANALYTICS WORKSPACE</div><h1>{mode === "sign-up" ? "Make sense of your data." : mode === "forgot-password" ? "Reset your password." : "Welcome back."}</h1><p>{mode === "sign-up" ? "Create an account to keep your PULSE workspace private and separate." : mode === "forgot-password" ? "Enter your account email and we'll send you a secure reset link." : "Sign in to return to your private workspace."}</p></div>
+      <div className="auth-brand"><div className="auth-brand-mark"><Activity size={20}/></div><div><div className="auth-brand-name">InsightPeer<span>.</span></div><small>DATA INTELLIGENCE</small></div></div>
+      <div className="auth-intro"><div className="auth-eyebrow">YOUR PRIVATE ANALYTICS WORKSPACE</div><h1>{mode === "sign-up" ? "Make sense of your data." : mode === "forgot-password" ? "Reset your password." : "Welcome back."}</h1><p>{mode === "sign-up" ? "Create an account to keep your InsightPeer workspace private and separate." : mode === "forgot-password" ? "Enter your account email and we'll send you a secure reset link." : "Sign in to return to your private workspace."}</p></div>
       {mode !== "forgot-password" && <div className="auth-tabs"><button type="button" className={mode === "sign-up" ? "selected" : ""} onClick={() => changeMode("sign-up")}>Create account</button><button type="button" className={mode === "sign-in" ? "selected" : ""} onClick={() => changeMode("sign-in")}>Sign in</button></div>}
       <form className="auth-form" onSubmit={submit}>
         {mode === "sign-up" && <label><span>Your name</span><div className="auth-input"><UserRound size={16}/><input autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Name" required maxLength={80}/></div></label>}
@@ -59,6 +59,6 @@ export default function AuthScreen() {
       </div>
       <p className="auth-terms">Passwords are stored securely as hashes in the account database, never as readable text. Use “Forgot password?” if you cannot sign in.</p>
     </section>
-    <div className="auth-side-copy"><span>01 / PRIVATE BY DEFAULT</span><h2>Your data.<br/>Your workspace.<br/>Your decisions.</h2><p>PULSE brings your data and analysis into one place, with clear evidence behind every answer.</p></div>
+    <div className="auth-side-copy"><span>01 / PRIVATE BY DEFAULT</span><h2>Your data.<br/>Your workspace.<br/>Your decisions.</h2><p>InsightPeer brings your data and analysis into one place, with clear evidence behind every answer.</p></div>
   </main>;
 }
