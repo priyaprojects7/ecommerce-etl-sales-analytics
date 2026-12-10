@@ -329,8 +329,23 @@ export default function Home() {
       const mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;
       const variance=mean===null?null:values.reduce((sum,v)=>sum+(v-mean)**2,0)/values.length;
       const q1=q(.25),q3=q(.75),iqr=q1!==null&&q3!==null?q3-q1:0;
-      numericSummary[key]={count:values.length,missing:filtered.length-values.length,unique:new Set(values).size,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean,median:q(.5),q1,q3,standard_deviation:variance===null?null:Math.sqrt(variance),sum:values.reduce((a,b)=>a+b,0),iqr_outliers:iqr?values.filter(v=>v<q1!-1.5*iqr||v>q3!+1.5*iqr).length:0};
+      numericSummary[key]={count:values.length,missing:filtered.length-values.length,unique:new Set(values).size,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean,median:q(.5),q1,q3,standard_deviation:variance===null?null:Math.sqrt(variance),sum:values.reduce((a,b)=>a+b,0),negative_count:values.filter(v=>v<0).length,zero_count:values.filter(v=>v===0).length,iqr_outliers:iqr?values.filter(v=>v<q1!-1.5*iqr||v>q3!+1.5*iqr).length:0};
     });
+    const nonEmpty=(v:any)=>v!==null&&v!==undefined&&String(v).trim()!=="";
+    const parseExactNumber=(v:any):number|null=>{if(!nonEmpty(v))return null;const s=String(v).trim();const normalized=(s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,"");if(!/^-?\\d+(\\.\\d+)?$/.test(normalized))return null;const n=Number(normalized);return Number.isFinite(n)?n:null;};
+    const dateField=datasetProfile.dateColumn;
+    const invalidDateCount=dateField?filtered.filter(r=>nonEmpty(r.raw?.[dateField])&&Number.isNaN(new Date(r.raw[dateField]).getTime())).length:0;
+    const columnQuality=Object.fromEntries((datasetProfile.headers||[]).map((field:string)=>{const vals=filtered.map(r=>r.raw?.[field]);const present=vals.filter(nonEmpty);return [field,{missing:vals.length-present.length,invalid_numeric:(datasetProfile.numericColumns||[]).includes(field)?present.filter(v=>parseExactNumber(v)===null).length:0,invalid_date:field===dateField?present.filter(v=>Number.isNaN(new Date(v).getTime())).length:0,unique:new Set(present.map(v=>String(v))).size}];}));
+    const exactRowKeys=filtered.map(r=>JSON.stringify(r.raw||{}));
+    const duplicateRows=exactRowKeys.length-new Set(exactRowKeys).size;
+    const findField=(patterns:RegExp[]) => (datasetProfile.headers||[]).find((field:string)=>patterns.some(pattern=>pattern.test(field)));
+    const orderField=findField([/(^|[_\\s-])(order|transaction|invoice)[_\\s-]?id($|[_\\s-])/i]);
+    const customerField=findField([/(^|[_\\s-])(customer|client|buyer|user)[_\\s-]?id($|[_\\s-])/i]);
+    const repeatedCount=(field:string|null)=>field?(()=>{const vals=filtered.map(r=>r.raw?.[field]).filter(nonEmpty).map(v=>String(v));return vals.length-new Set(vals).size;})():null;
+    const transactionTotals:Record<string,any>={};
+    if(orderField&&datasetProfile.metric&&datasetProfile.metric!=="Record count"){const sums=new Map<string,number>();filtered.forEach(r=>{const id=r.raw?.[orderField],v=parseExactNumber(r.raw?.[datasetProfile.metric]);if(nonEmpty(id)&&v!==null)sums.set(String(id),(sums.get(String(id))||0)+v);});const values=[...sums.values()];transactionTotals[datasetProfile.metric]={count:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?[...values].sort((a,b)=>a-b)[Math.floor((values.length-1)/2)]:null};}
+    const customerTotals:Record<string,any[]>={};
+    if(customerField){const measure=datasetProfile.metric;const groups=new Map<string,{sum:number,count:number}>();filtered.forEach(r=>{const id=r.raw?.[customerField],v=measure&&measure!=="Record count"?parseExactNumber(r.raw?.[measure]):null;if(!nonEmpty(id)||v===null)return;const item=groups.get(String(id))||{sum:0,count:0};item.sum+=v;item.count++;groups.set(String(id),item);});customerTotals[measure||"record_count"]=[...groups.entries()].map(([name,v])=>({name,total:Number(v.sum.toFixed(2)),records:v.count})).sort((a,b)=>b.total-a.total);}
     const correlations:Record<string,any>={};
     const numericKeys=Object.keys(numericValues).slice(0,12);
     numericKeys.forEach((a,i)=>numericKeys.slice(i+1).forEach(b=>{
@@ -385,7 +400,7 @@ export default function Home() {
       total_sales:Number(filtered.reduce((a,r)=>a+r.sales,0).toFixed(2)),
       total_units:filtered.reduce((a,r)=>a+r.qty,0),
       total_cost:Number(filtered.reduce((a,r)=>a+r.cost,0).toFixed(2)),
-      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,dimension_metric_summaries:dimensionMetricSummaries,correlations,
+      dataset_profile:datasetProfile,numeric_summary:numericSummary,dimension_summary:dimensionSummary,dimension_metric_summaries:dimensionMetricSummaries,correlations,column_quality:columnQuality,duplicate_rows:duplicateRows,duplicate_ids:{order_field:orderField,order_repeats:repeatedCount(orderField),customer_field:customerField,customer_repeats:repeatedCount(customerField)},transaction_totals:transactionTotals,customer_totals:customerTotals,
       groups:{category:summarize("category"),product:summarize("product"),customer:datasetProfile.kind==="Retail / sales"?summarize("customer"):[],city:datasetProfile.kind==="Retail / sales"?summarize("city"):[],month:summarize("month")}
     };
   },[filtered,datasetProfile]);
