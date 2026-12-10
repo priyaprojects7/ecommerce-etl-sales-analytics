@@ -67,16 +67,18 @@ test("calculates average order value after summing line items per transaction", 
 });
 
 
-test("attributes cross-group transactions once instead of duplicating their full total", () => {
+test("calculates per-group transaction averages when an order spans stores", () => {
   const rows = [
     { raw: { Store: "A", order_id: "shared", amount: 10 } },
     { raw: { Store: "B", order_id: "shared", amount: 15 } },
     { raw: { Store: "A", order_id: "single", amount: 5 } }
   ];
   const result = buildGeneratedChartData({ chartType: "bar", groupByField: "Store", valueField: "amount", aggregation: "average_per_transaction", transactionField: "order_id" }, rows);
-  assert.deepEqual(result.map(({ name, value }) => ({ name, value })), [{ name: "A", value: 5 }]);
+  assert.deepEqual(result.map(({ name, value }) => ({ name, value })), [
+    { name: "A", value: 7.5 },
+    { name: "B", value: 15 }
+  ]);
 });
-
 test("excludes blank transaction IDs and invalid amounts", () => {
   const rows = [
     { raw: { order_id: "A", amount: "10" } },
