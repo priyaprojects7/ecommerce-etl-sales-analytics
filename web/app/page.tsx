@@ -331,24 +331,25 @@ export default function Home() {
       numericValues[key]=values;
       const sorted=[...values].sort((a,b)=>a-b);
       const q=(p:number)=>sorted.length?sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*p))]:null;
+      const median=sorted.length?(sorted.length%2?sorted[Math.floor(sorted.length/2)]:(sorted[sorted.length/2-1]+sorted[sorted.length/2])/2):null;
       const mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;
       const variance=mean===null?null:values.reduce((sum,v)=>sum+(v-mean)**2,0)/values.length;
       const q1=q(.25),q3=q(.75),iqr=q1!==null&&q3!==null?q3-q1:0;
-      numericSummary[key]={count:values.length,missing:filtered.length-values.length,unique:new Set(values).size,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean,median:q(.5),q1,q3,standard_deviation:variance===null?null:Math.sqrt(variance),sum:values.reduce((a,b)=>a+b,0),negative_count:values.filter(v=>v<0).length,zero_count:values.filter(v=>v===0).length,iqr_outliers:iqr?values.filter(v=>v<q1!-1.5*iqr||v>q3!+1.5*iqr).length:0};
+      numericSummary[key]={count:values.length,missing:filtered.length-values.length,unique:new Set(values).size,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean,median,q1,q3,standard_deviation:variance===null?null:Math.sqrt(variance),sum:values.reduce((a,b)=>a+b,0),negative_count:values.filter(v=>v<0).length,zero_count:values.filter(v=>v===0).length,iqr_outliers:iqr?values.filter(v=>v<q1!-1.5*iqr||v>q3!+1.5*iqr).length:0};
     });
     const nonEmpty=(v:any)=>v!==null&&v!==undefined&&String(v).trim()!=="";
     const parseExactNumber=(v:any):number|null=>{if(!nonEmpty(v))return null;const s=String(v).trim();const normalized=(s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\s,]/g,"");if(!/^-?\\d+(\\.\\d+)?$/.test(normalized))return null;const n=Number(normalized);return Number.isFinite(n)?n:null;};
     const dateField=datasetProfile.dateColumn;
-    const invalidDateCount=dateField?filtered.filter(r=>nonEmpty(r.raw?.[dateField])&&Number.isNaN(new Date(r.raw[dateField]).getTime())).length:0;
-    const columnQuality=Object.fromEntries((datasetProfile.headers||[]).map((field:string)=>{const vals=filtered.map(r=>r.raw?.[field]);const present=vals.filter(nonEmpty);return [field,{missing:vals.length-present.length,invalid_numeric:(datasetProfile.numericColumns||[]).includes(field)?present.filter(v=>parseExactNumber(v)===null).length:0,invalid_date:field===dateField?present.filter(v=>Number.isNaN(new Date(v).getTime())).length:0,unique:new Set(present.map(v=>String(v))).size}];}));
-    const exactRowKeys=filtered.map(r=>JSON.stringify(r.raw||{}));
+    const validDateValue=(v:any)=>typeof v==="number"&&v>20000&&v<80000?!1:!Number.isNaN(new Date(v).getTime());
+    const columnQuality=Object.fromEntries((datasetProfile.headers||[]).map((field:string)=>{const vals=filtered.map(r=>r.raw?.[field]);const present=vals.filter(nonEmpty);return [field,{missing:vals.length-present.length,invalid_numeric:(datasetProfile.numericColumns||[]).includes(field)?present.filter(v=>parseExactNumber(v)===null).length:0,invalid_date:field===dateField?present.filter(v=>!validDateValue(v)).length:0,unique:new Set(present.map(v=>String(v))).size}];}));
+    const exactRowKeys=filtered.map(r=>{const raw=r.raw||{};return JSON.stringify(Object.fromEntries(Object.keys(raw).sort().map(key=>[key,raw[key]])));});
     const duplicateRows=exactRowKeys.length-new Set(exactRowKeys).size;
     const findField=(patterns:RegExp[]) => (datasetProfile.headers||[]).find((field:string)=>patterns.some(pattern=>pattern.test(field)));
     const orderField=findField([/(^|[_\s-])(order|transaction|invoice)[_\s-]?id($|[_\s-])/i]);
     const customerField=findField([/(^|[_\s-])(customer|client|buyer|user)[_\s-]?id($|[_\s-])/i]);
     const repeatedCount=(field:string|null)=>field?(()=>{const vals=filtered.map(r=>r.raw?.[field]).filter(nonEmpty).map(v=>String(v));return vals.length-new Set(vals).size;})():null;
     const transactionTotals:Record<string,any>={};
-    if(orderField&&datasetProfile.metric&&datasetProfile.metric!=="Record count"){const sums=new Map<string,number>();filtered.forEach(r=>{const id=r.raw?.[orderField],v=parseExactNumber(r.raw?.[datasetProfile.metric]);if(nonEmpty(id)&&v!==null)sums.set(String(id),(sums.get(String(id))||0)+v);});const values=[...sums.values()];transactionTotals[datasetProfile.metric]={count:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?[...values].sort((a,b)=>a-b)[Math.floor((values.length-1)/2)]:null};}
+    if(orderField&&datasetProfile.metric&&datasetProfile.metric!=="Record count"){const sums=new Map<string,number>();filtered.forEach(r=>{const id=r.raw?.[orderField],v=parseExactNumber(r.raw?.[datasetProfile.metric]);if(nonEmpty(id)&&v!==null)sums.set(String(id),(sums.get(String(id))||0)+v);});const values=[...sums.values()];transactionTotals[datasetProfile.metric]={count:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?(()=>{const sorted=[...values].sort((a,b)=>a-b);const mid=Math.floor(sorted.length/2);return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;})():null};}
     const customerTotals:Record<string,any[]>={};
     if(customerField){const measure=datasetProfile.metric;const groups=new Map<string,{sum:number,count:number}>();filtered.forEach(r=>{const id=r.raw?.[customerField],v=measure&&measure!=="Record count"?parseExactNumber(r.raw?.[measure]):null;if(!nonEmpty(id)||v===null)return;const item=groups.get(String(id))||{sum:0,count:0};item.sum+=v;item.count++;groups.set(String(id),item);});customerTotals[measure||"record_count"]=[...groups.entries()].map(([name,v])=>({name,total:Number(v.sum.toFixed(2)),records:v.count})).sort((a,b)=>b.total-a.total);}
     const correlations:Record<string,any>={};
