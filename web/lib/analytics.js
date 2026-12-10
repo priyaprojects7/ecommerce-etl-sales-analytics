@@ -122,4 +122,25 @@ function buildGeneratedChartData(chart, rows) {
     .slice(0, isTimeSeries ? 48 : 20);
 }
 
-module.exports = { parseNumericValue, parseDateValue, buildGeneratedChartData };
+
+function buildGroupDrilldown(rows, options = {}) {
+  const source = Array.isArray(rows) ? rows : [];
+  const { groupField, groupValue, measureField, orderField, customerField } = options;
+  const matches = source.filter((row) => {
+    const raw = row?.raw || {};
+    const value = raw[groupField];
+    const label = value === null || value === undefined || String(value).trim() === "" ? "Missing" : String(value);
+    return label === String(groupValue);
+  });
+  const values = matches.map((row) => parseNumericValue(row?.raw?.[measureField])).filter((value) => value !== null);
+  const sum = values.reduce((total, value) => total + value, 0);
+  const distinct = (field) => field ? new Set(matches.map((row) => row?.raw?.[field]).filter((value) => value !== null && value !== undefined && String(value).trim() !== "").map(String)).size : null;
+  return {
+    groupField, groupValue: String(groupValue), recordCount: matches.length,
+    validMeasureCount: values.length, total: sum, average: values.length ? sum / values.length : 0,
+    uniqueOrders: distinct(orderField), uniqueCustomers: distinct(customerField),
+    rows: matches
+  };
+}
+
+module.exports = { parseNumericValue, parseDateValue, buildGeneratedChartData, buildGroupDrilldown };
