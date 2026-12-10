@@ -1,4 +1,14 @@
 const isBlank = (value) => value === null || value === undefined || String(value).trim() === "";
+const stableValue = (value) => {
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stableValue(value[key])]));
+  }
+  return value;
+};
+const rowKey = (row) => JSON.stringify(stableValue(row || {}));
+
 function cleanRows(rows, operation, field) {
   const source = Array.isArray(rows) ? rows : [];
   if (operation === "trim_text") {
@@ -9,8 +19,7 @@ function cleanRows(rows, operation, field) {
   if (operation === "remove_exact_duplicates") {
     const seen = new Set();
     return source.filter((row) => {
-      const source = row || {};
-      const key = JSON.stringify(Object.fromEntries(Object.keys(source).sort().map((field) => [field, source[field]])));
+      const key = rowKey(row);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -27,12 +36,19 @@ function cleanRows(rows, operation, field) {
   }
   throw new Error("Choose a supported cleaning operation.");
 }
+
 function previewCleaning(rows, operation, field) {
   const source = Array.isArray(rows) ? rows : [];
   const cleaned = cleanRows(source, operation, field);
   const changedRows = operation === "trim_text" || operation === "standardize_blanks"
-    ? source.reduce((count, row, index) => count + (JSON.stringify(row) === JSON.stringify(cleaned[index]) ? 0 : 1), 0)
+    ? source.reduce((count, row, index) => count + (rowKey(row) === rowKey(cleaned[index]) ? 0 : 1), 0)
     : source.length - cleaned.length;
-  return { rows: cleaned, before: source.length, after: cleaned.length, changedRows, removedRows: source.length - cleaned.length };
+  return {
+    rows: cleaned,
+    before: source.length,
+    after: cleaned.length,
+    changedRows,
+    removedRows: source.length - cleaned.length
+  };
 }
-module.exports = { cleanRows, previewCleaning };
+module.exports = { cleanRows, previewCleaning, isBlank };
