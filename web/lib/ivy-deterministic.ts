@@ -7,7 +7,9 @@ export function answerFromAnalysis(question:string,analysis:Analysis,profile:Ana
  const stats=analysis.numeric_summary||{},quality=analysis.column_quality||{};
  const transactionField=analysis.duplicate_ids?.order_field||fieldMatch(headers,[/(^|[_\s-])(order|transaction|invoice)[_\s-]?id($|[_\s-])/i]);
  const customerField=analysis.duplicate_ids?.customer_field||fieldMatch(headers,[/(^|[_\s-])(customer|client|buyer|user)[_\s-]?id($|[_\s-])/i]);
- const metric=numeric.find(field=>q.includes(field.toLowerCase()))||(profile.metric&&profile.metric!=="Record count"?profile.metric:fieldMatch(numeric,[/revenue|sales|amount|total|spend|salary|score|value/i]));
+ const normalizedQuestion=q.replace(/[^a-z0-9]+/g," ");
+ const requestedMetric=numeric.find(field=>normalizedQuestion.includes(field.toLowerCase().replace(/[^a-z0-9]+/g," ")));
+ const metric=requestedMetric||(profile.metric&&profile.metric!=="Record count"?profile.metric:fieldMatch(numeric,[/revenue|sales|amount|total|spend|salary|score|value/i]));
  const quantity=fieldMatch(numeric,[/^(quantity|qty|units|units_sold)$/i]);
  if(/\b(all columns|column names|what columns|data types of each|types of columns)\b/.test(q))return null;
  if(/\b(missing values|missing cells|missing data|null values)\b/.test(q)){
@@ -51,9 +53,9 @@ export function answerFromAnalysis(question:string,analysis:Analysis,profile:Ana
  }
  if(/\bnegative|zero|outlier|invalid date|unusual amount\b/.test(q)){
   const parts:string[]=[];
-  if(/negative/.test(q)){const selected=numeric.find(field=>q.includes(field.toLowerCase()))||(/quantity/.test(q)?fieldMatch(numeric,[/quantity|qty|units/i]):metric);if(selected)parts.push("Negative values in **"+selected+"**: **"+number(Number(stats[selected]?.negative_count||0))+"**.");else parts.push("No numeric field matching the requested negative-value check was detected.");}
-  if(/zero/.test(q)){const selected=numeric.find(field=>q.includes(field.toLowerCase()))||fieldMatch(numeric,[/price|amount|revenue|sales/i])||metric;if(selected)parts.push("Zero values in **"+selected+"**: **"+number(Number(stats[selected]?.zero_count||0))+"**.");}
-  if(/outlier|unusual/.test(q)){const selected=numeric.find(field=>q.includes(field.toLowerCase()))||fieldMatch(numeric,[/amount|revenue|sales|price|value|score|salary/i])||metric;if(selected)parts.push("IQR outliers in **"+selected+"**: **"+number(Number(stats[selected]?.iqr_outliers||0))+"**. These are statistical flags, not confirmed data errors.");}
+  if(/negative/.test(q)){const selected=requestedMetric||(/quantity/.test(q)?fieldMatch(numeric,[/quantity|qty|units/i]):metric);if(selected)parts.push("Negative values in **"+selected+"**: **"+number(Number(stats[selected]?.negative_count||0))+"**.");else parts.push("No numeric field matching the requested negative-value check was detected.");}
+  if(/zero/.test(q)){const selected=requestedMetric||fieldMatch(numeric,[/price|amount|revenue|sales/i])||metric;if(selected)parts.push("Zero values in **"+selected+"**: **"+number(Number(stats[selected]?.zero_count||0))+"**.");}
+  if(/outlier|unusual/.test(q)){const selected=requestedMetric||fieldMatch(numeric,[/amount|revenue|sales|price|value|score|salary/i])||metric;if(selected)parts.push("IQR outliers in **"+selected+"**: **"+number(Number(stats[selected]?.iqr_outliers||0))+"**. These are statistical flags, not confirmed data errors.");}
   if(/invalid date/.test(q)){const dateField=profile.dateColumn;parts.push(dateField?"Non-empty invalid dates in **"+dateField+"**: **"+number(Number(quality[dateField]?.invalid_date||0))+"**.":"No date column was detected.");}
   return parts.join("\n\n")||null;
  }
