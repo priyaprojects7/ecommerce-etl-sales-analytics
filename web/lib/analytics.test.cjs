@@ -42,3 +42,26 @@ test("creates scatter points from two selected numeric fields and skips missing 
     { name: "1", x: 70, y: 1000 }
   ]);
 });
+
+test("counts distinct transaction IDs per group instead of counting rows", () => {
+  const rows = [
+    { raw: { Store: "A", order_id: "1" } },
+    { raw: { Store: "A", order_id: "1" } },
+    { raw: { Store: "A", order_id: "2" } },
+    { raw: { Store: "B", order_id: "3" } }
+  ];
+  const result = buildGeneratedChartData({ chartType: "bar", groupByField: "Store", aggregation: "count_distinct", countDistinctField: "order_id" }, rows);
+  assert.deepEqual(result.map(({name,value})=>({name,value})), [{name:"A",value:2},{name:"B",value:1}]);
+});
+
+test("calculates average order value after summing line items per transaction", () => {
+  const rows = [
+    { raw: { Store: "A", order_id: "1", amount: "10" } },
+    { raw: { Store: "A", order_id: "1", amount: "15" } },
+    { raw: { Store: "A", order_id: "2", amount: "20" } },
+    { raw: { Store: "B", order_id: "3", amount: "30" } }
+  ];
+  const result = buildGeneratedChartData({ chartType: "bar", groupByField: "Store", valueField: "amount", aggregation: "average_per_transaction", transactionField: "order_id" }, rows);
+  assert.equal(result.find(x=>x.name==="A").value, 22.5);
+  assert.equal(result.find(x=>x.name==="B").value, 30);
+});
