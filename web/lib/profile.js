@@ -65,13 +65,17 @@ function profileDataset(rows, fileName = "") {
   const fieldQuality = Object.fromEntries(headers.map((key) => {
     const values = rows.map((row) => row?.[key]);
     const present = values.filter(nonEmpty);
-    const numericFailures = numericColumns.includes(key) ? present.filter((value) => parseNumeric(value) === null).length : 0;
-    const dateFailures = key === dateColumn ? present.filter((value) => !isDateLike(value)).length : 0;
+    const parsedNumbers = numericColumns.includes(key) ? present.map(parseNumeric).filter((value) => value !== null) : [];
+    const numericFailures = numericColumns.includes(key) ? present.length - parsedNumbers.length : 0;
+    const dateFailures = /date|time|timestamp|week|month|period/i.test(key) ? present.filter((value) => !isDateLike(value)).length : 0;
     return [key, {
       missingCount: values.length - present.length,
       missingPercent: values.length ? Number(((values.length - present.length) / values.length * 100).toFixed(1)) : 0,
       uniqueCount: new Set(present.map((value) => String(value))).size,
       numericParseFailures: numericFailures,
+      negativeValueCount: parsedNumbers.filter((value) => value < 0).length,
+      zeroValueCount: parsedNumbers.filter((value) => value === 0).length,
+      duplicateValueCount: present.length - new Set(present.map((value) => String(value))).size,
       dateParseFailures: dateFailures
     }];
   }));
