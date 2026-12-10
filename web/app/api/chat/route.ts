@@ -53,6 +53,10 @@ export async function POST(request: NextRequest) {
 
     const profile = analysis.dataset_profile || body.profile || {};
     const exactAnswer = answerFromAnalysis(question, analysis, profile);
+    const asksForChart = /\b(chart|graph|plot|visuali[sz]e)\b/.test(question.toLowerCase());
+    if (exactAnswer && !asksForChart) {
+      return NextResponse.json({ answer: exactAnswer, insight: "Calculated directly from the current filtered source records. No language-model estimate was used.", chart: null, charts: [], evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, status: "deterministic-source-calculation" } });
+    }
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey && exactAnswer) {
       return NextResponse.json({ answer: exactAnswer, insight: "Calculated directly from the current filtered source records. No language-model estimate was used.", chart: null, charts: [], evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, status: "deterministic-source-calculation" } });
