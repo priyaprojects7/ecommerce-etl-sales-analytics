@@ -332,15 +332,15 @@ export default function Home() {
       numericSummary[key]={count:values.length,missing:filtered.length-values.length,unique:new Set(values).size,min:sorted[0]??null,max:sorted[sorted.length-1]??null,mean,median:q(.5),q1,q3,standard_deviation:variance===null?null:Math.sqrt(variance),sum:values.reduce((a,b)=>a+b,0),negative_count:values.filter(v=>v<0).length,zero_count:values.filter(v=>v===0).length,iqr_outliers:iqr?values.filter(v=>v<q1!-1.5*iqr||v>q3!+1.5*iqr).length:0};
     });
     const nonEmpty=(v:any)=>v!==null&&v!==undefined&&String(v).trim()!=="";
-    const parseExactNumber=(v:any):number|null=>{if(!nonEmpty(v))return null;const s=String(v).trim();const normalized=(s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,"");if(!/^-?\\d+(\\.\\d+)?$/.test(normalized))return null;const n=Number(normalized);return Number.isFinite(n)?n:null;};
+    const parseExactNumber=(v:any):number|null=>{if(!nonEmpty(v))return null;const s=String(v).trim();const normalized=(s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\s,]/g,"");if(!/^-?\\d+(\\.\\d+)?$/.test(normalized))return null;const n=Number(normalized);return Number.isFinite(n)?n:null;};
     const dateField=datasetProfile.dateColumn;
     const invalidDateCount=dateField?filtered.filter(r=>nonEmpty(r.raw?.[dateField])&&Number.isNaN(new Date(r.raw[dateField]).getTime())).length:0;
     const columnQuality=Object.fromEntries((datasetProfile.headers||[]).map((field:string)=>{const vals=filtered.map(r=>r.raw?.[field]);const present=vals.filter(nonEmpty);return [field,{missing:vals.length-present.length,invalid_numeric:(datasetProfile.numericColumns||[]).includes(field)?present.filter(v=>parseExactNumber(v)===null).length:0,invalid_date:field===dateField?present.filter(v=>Number.isNaN(new Date(v).getTime())).length:0,unique:new Set(present.map(v=>String(v))).size}];}));
     const exactRowKeys=filtered.map(r=>JSON.stringify(r.raw||{}));
     const duplicateRows=exactRowKeys.length-new Set(exactRowKeys).size;
     const findField=(patterns:RegExp[]) => (datasetProfile.headers||[]).find((field:string)=>patterns.some(pattern=>pattern.test(field)));
-    const orderField=findField([/(^|[_\\s-])(order|transaction|invoice)[_\\s-]?id($|[_\\s-])/i]);
-    const customerField=findField([/(^|[_\\s-])(customer|client|buyer|user)[_\\s-]?id($|[_\\s-])/i]);
+    const orderField=findField([/(^|[_\s-])(order|transaction|invoice)[_\s-]?id($|[_\s-])/i]);
+    const customerField=findField([/(^|[_\s-])(customer|client|buyer|user)[_\s-]?id($|[_\s-])/i]);
     const repeatedCount=(field:string|null)=>field?(()=>{const vals=filtered.map(r=>r.raw?.[field]).filter(nonEmpty).map(v=>String(v));return vals.length-new Set(vals).size;})():null;
     const transactionTotals:Record<string,any>={};
     if(orderField&&datasetProfile.metric&&datasetProfile.metric!=="Record count"){const sums=new Map<string,number>();filtered.forEach(r=>{const id=r.raw?.[orderField],v=parseExactNumber(r.raw?.[datasetProfile.metric]);if(nonEmpty(id)&&v!==null)sums.set(String(id),(sums.get(String(id))||0)+v);});const values=[...sums.values()];transactionTotals[datasetProfile.metric]={count:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,median:values.length?[...values].sort((a,b)=>a-b)[Math.floor((values.length-1)/2)]:null};}
@@ -349,7 +349,7 @@ export default function Home() {
     const correlations:Record<string,any>={};
     const numericKeys=Object.keys(numericValues).slice(0,12);
     numericKeys.forEach((a,i)=>numericKeys.slice(i+1).forEach(b=>{
-      const pairs=filtered.map(r=>[Number(String(r.raw?.[a]??"").replace(/[$,%\\s,]/g,"")),Number(String(r.raw?.[b]??"").replace(/[$,%\\s,]/g,""))] as [number,number]).filter((pair,i)=>{const ra=filtered[i]?.raw?.[a],rb=filtered[i]?.raw?.[b];return ra!==null&&ra!==undefined&&String(ra).trim()!==""&&rb!==null&&rb!==undefined&&String(rb).trim()!==""&&Number.isFinite(pair[0])&&Number.isFinite(pair[1]);});
+      const pairs=filtered.map(r=>[Number(String(r.raw?.[a]??"").replace(/[$,%\s,]/g,"")),Number(String(r.raw?.[b]??"").replace(/[$,%\s,]/g,""))] as [number,number]).filter((pair,i)=>{const ra=filtered[i]?.raw?.[a],rb=filtered[i]?.raw?.[b];return ra!==null&&ra!==undefined&&String(ra).trim()!==""&&rb!==null&&rb!==undefined&&String(rb).trim()!==""&&Number.isFinite(pair[0])&&Number.isFinite(pair[1]);});
       if(pairs.length<3)return;
       const mx=pairs.reduce((s,p)=>s+p[0],0)/pairs.length,my=pairs.reduce((s,p)=>s+p[1],0)/pairs.length;
       const numerator=pairs.reduce((s,p)=>s+(p[0]-mx)*(p[1]-my),0);
@@ -371,7 +371,7 @@ export default function Home() {
           const raw=r.raw?.[field];
           if(raw===null||raw===undefined||String(raw).trim()==="")return;
           const s=String(raw).trim();
-          const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\\s,]/g,""));
+          const n=Number((s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\s,]/g,""));
           if(!Number.isFinite(n))return;
           v.sums[field]=(v.sums[field]||0)+n;
           v.validCounts[field]=(v.validCounts[field]||0)+1;
