@@ -9,7 +9,8 @@ function cleanRows(rows, operation, field) {
   if (operation === "remove_exact_duplicates") {
     const seen = new Set();
     return source.filter((row) => {
-      const key = JSON.stringify(row || {});
+      const source = row || {};
+      const key = JSON.stringify(Object.fromEntries(Object.keys(source).sort().map((field) => [field, source[field]])));
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
