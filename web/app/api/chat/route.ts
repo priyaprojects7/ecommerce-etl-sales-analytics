@@ -117,7 +117,10 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const requestedDate = profile.dateColumn && (q.includes("month") || q.includes("date") || q.includes("time") || requestedType === "line" || requestedType === "area");
     const groupByField = requestedType === "line" || requestedType === "area" ? profile.dateColumn : (dimensionFields.includes(chartSource?.groupByField) ? chartSource.groupByField : fieldMentioned(dimensionFields) || dimensionFields[0]);
     const valueField = numericFields.includes(chartSource?.valueField) ? chartSource.valueField : fieldMentioned(numericFields) || (profile.metric && profile.metric !== "Record count" ? profile.metric : null);
-    const aggregation = chartSource?.aggregation || (/\baverage|mean\b/.test(q) ? "average" : /\b(count|number of records|how many)\b/.test(q) ? "count" : /\bminimum|min\b/.test(q) ? "min" : /\bmaximum|max\b/.test(q) ? "max" : "sum");
+    const transactionField = profile.headers?.find((field: string) => /(^|[_\\s-])(order|transaction|invoice)[_\\s-]?id($|[_\\s-])/i.test(field)) || null;
+    const distinctOrderCount = /\\b(orders|transactions|invoices)\\b/.test(q) && /\\b(count|number|how many|volume)\\b/.test(q);
+    const transactionAverage = /\\b(average order value|average transaction value|aov)\\b/.test(q) && Boolean(transactionField);
+    const aggregation = chartSource?.aggregation || (distinctOrderCount ? "count_distinct" : transactionAverage ? "average_per_transaction" : /\\baverage|mean\\b/.test(q) ? "average" : /\\b(count|number of records|how many)\\b/.test(q) ? "count" : /\\bminimum|min\\b/.test(q) ? "min" : /\\bmaximum|max\\b/.test(q) ? "max" : "sum");
     const chartValueLabel = aggregation === "count" ? "Record count" : (valueField || "Record count");
     const unsupportedReason = scatterRequested && (!scatterXField || !scatterYField || scatterXField === scatterYField)
       ? "A scatter plot needs two different numeric columns."
@@ -134,11 +137,11 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
       if (!unsupportedReason) chart = {
         title: String(chartSource?.title || (scatterRequested ? scatterXField + " vs. " + scatterYField : chartValueLabel + " by " + (groupByField || "record"))).slice(0, 100),
         description: String(chartSource?.description || (scatterRequested ? "Each point represents a record from the current filtered dataset." : aggregation + " of " + chartValueLabel + " grouped by " + groupByField + ". Values are recalculated from the current filters.")).slice(0, 240),
-        chartType: requestedType, groupByField, dateField: profile.dateColumn || null, valueField, aggregation, scatterXField, scatterYField,
+        chartType: requestedType, groupByField, dateField: profile.dateColumn || null, valueField, aggregation, countDistinctField: aggregation === "count_distinct" ? transactionField : null, transactionField: aggregation === "average_per_transaction" ? transactionField : null, scatterXField, scatterYField,
         orientation: /\bhorizontal\b/.test(q) ? "horizontal" : "vertical",
         trace: {
           method: scatterRequested ? "Scatter plot" : aggregation.toUpperCase() + " grouped by " + (groupByField || "all records"),
-          sourceFields: scatterRequested ? [scatterXField, scatterYField] : aggregation === "count" ? [] : [valueField],
+          sourceFields: scatterRequested ? [scatterXField, scatterYField] : aggregation === "count" ? [] : aggregation === "count_distinct" ? [transactionField] : [valueField],
           groupField: scatterRequested ? null : groupByField || null,
           aggregation,
           recordsConsidered: Number(analysis.records),
