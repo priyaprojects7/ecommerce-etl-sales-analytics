@@ -121,11 +121,15 @@ If the user requests a chart, chart must be {"title":"short chart title","descri
     const distinctOrderCount = /\b(orders|transactions|invoices)\b/.test(q) && /\b(count|number|how many|volume)\b/.test(q);
     const transactionAverage = /\b(average order value|average transaction value|aov)\b/.test(q) && Boolean(transactionField);
     const aggregation = chartSource?.aggregation || (distinctOrderCount ? "count_distinct" : transactionAverage ? "average_per_transaction" : /\baverage|mean\b/.test(q) ? "average" : /\b(count|number of records|how many)\b/.test(q) ? "count" : /\bminimum|min\b/.test(q) ? "min" : /\bmaximum|max\b/.test(q) ? "max" : "sum");
-    const chartValueLabel = aggregation === "count" ? "Record count" : (valueField || "Record count");
+    const chartValueLabel = aggregation === "count_distinct" ? "Unique orders" : aggregation === "average_per_transaction" ? "Average transaction value" : aggregation === "count" ? "Record count" : (valueField || "Record count");
     const unsupportedReason = scatterRequested && (!scatterXField || !scatterYField || scatterXField === scatterYField)
       ? "A scatter plot needs two different numeric columns."
       : (requestedType === "line" || requestedType === "area") && (!profile.dateColumn || !analysis.date_min || !analysis.date_max)
       ? "A time-series chart needs a usable date or time column with valid values."
+      : aggregation === "count_distinct" && !transactionField
+      ? "An order-count chart needs a detected order or transaction ID column."
+      : aggregation === "average_per_transaction" && !transactionField
+      ? "An average transaction chart needs a detected order or transaction ID column."
       : (requestedType === "bar" || requestedType === "pie") && !groupByField
       ? "A category comparison needs at least one usable dimension column."
       : !scatterRequested && aggregation !== "count" && (!valueField || !numericFields.includes(valueField))
