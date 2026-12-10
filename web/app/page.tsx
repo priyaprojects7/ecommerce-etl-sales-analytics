@@ -340,7 +340,7 @@ export default function Home() {
     const nonEmpty=(v:any)=>v!==null&&v!==undefined&&String(v).trim()!=="";
     const parseExactNumber=(v:any):number|null=>{if(!nonEmpty(v))return null;const s=String(v).trim();const normalized=(s.startsWith("(")&&s.endsWith(")")?"-"+s.slice(1,-1):s).replace(/[$,%\s,]/g,"");if(!/^-?\\d+(\\.\\d+)?$/.test(normalized))return null;const n=Number(normalized);return Number.isFinite(n)?n:null;};
     const dateField=datasetProfile.dateColumn;
-    const validDateValue=(v:any)=>typeof v==="number"&&v>20000&&v<80000?!1:!Number.isNaN(new Date(v).getTime());
+    const validDateValue=(v:any)=>typeof v==="number"&&v>20000&&v<80000?true:!Number.isNaN(new Date(v).getTime());
     const columnQuality=Object.fromEntries((datasetProfile.headers||[]).map((field:string)=>{const vals=filtered.map(r=>r.raw?.[field]);const present=vals.filter(nonEmpty);return [field,{missing:vals.length-present.length,invalid_numeric:(datasetProfile.numericColumns||[]).includes(field)?present.filter(v=>parseExactNumber(v)===null).length:0,invalid_date:field===dateField?present.filter(v=>!validDateValue(v)).length:0,unique:new Set(present.map(v=>String(v))).size}];}));
     const exactRowKeys=filtered.map(r=>{const raw=r.raw||{};return JSON.stringify(Object.fromEntries(Object.keys(raw).sort().map(key=>[key,raw[key]])));});
     const duplicateRows=exactRowKeys.length-new Set(exactRowKeys).size;
@@ -400,8 +400,8 @@ export default function Home() {
       records:filtered.length,
       date_min:filtered.some(r=>r.date.getTime()>0)?Math.min(...filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.getTime())):null,
       date_max:filtered.some(r=>r.date.getTime()>0)?Math.max(...filtered.filter(r=>r.date.getTime()>0).map(r=>r.date.getTime())):null,
-      distinct_orders:new Set(filtered.map(r=>r.id)).size,
-      distinct_customers:new Set(filtered.map(r=>r.customer)).size,
+      distinct_orders:orderField?new Set(filtered.map(r=>r.raw?.[orderField]).filter(nonEmpty).map(String)).size:null,
+      distinct_customers:customerField?new Set(filtered.map(r=>r.raw?.[customerField]).filter(nonEmpty).map(String)).size:null,
       distinct_products:new Set(filtered.map(r=>r.product)).size,
       total_sales:Number(filtered.reduce((a,r)=>a+r.sales,0).toFixed(2)),
       total_units:filtered.reduce((a,r)=>a+r.qty,0),
