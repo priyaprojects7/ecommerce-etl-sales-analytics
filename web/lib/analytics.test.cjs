@@ -65,3 +65,24 @@ test("calculates average order value after summing line items per transaction", 
   assert.equal(result.find(x=>x.name==="A").value, 22.5);
   assert.equal(result.find(x=>x.name==="B").value, 30);
 });
+
+
+test("attributes cross-group transactions once instead of duplicating their full total", () => {
+  const rows = [
+    { raw: { Store: "A", order_id: "shared", amount: 10 } },
+    { raw: { Store: "B", order_id: "shared", amount: 15 } },
+    { raw: { Store: "A", order_id: "single", amount: 5 } }
+  ];
+  const result = buildGeneratedChartData({ chartType: "bar", groupByField: "Store", valueField: "amount", aggregation: "average_per_transaction", transactionField: "order_id" }, rows);
+  assert.deepEqual(result.map(({ name, value }) => ({ name, value })), [{ name: "A", value: 5 }]);
+});
+
+test("excludes blank transaction IDs and invalid amounts", () => {
+  const rows = [
+    { raw: { order_id: "A", amount: "10" } },
+    { raw: { order_id: "", amount: "1000" } },
+    { raw: { order_id: "B", amount: "" } }
+  ];
+  const result = buildGeneratedChartData({ chartType: "bar", valueField: "amount", aggregation: "average_per_transaction", transactionField: "order_id" }, rows);
+  assert.deepEqual(result.map(({ name, value }) => ({ name, value })), [{ name: "All records", value: 10 }]);
+});
