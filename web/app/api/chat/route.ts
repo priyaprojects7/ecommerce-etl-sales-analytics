@@ -58,9 +58,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ answer: exactAnswer, insight: "Calculated directly from the current filtered source records. No language-model estimate was used.", chart: null, charts: [], evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, status: "deterministic-source-calculation" } });
     }
     const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey && exactAnswer) {
-      return NextResponse.json({ answer: exactAnswer, insight: "Calculated directly from the current filtered source records. No language-model estimate was used.", chart: null, charts: [], evidence: { dataset: String(body.dataset || "Uploaded dataset"), recordsConsidered: Number(analysis.records), dateRange: { start: analysis.date_min ?? null, end: analysis.date_max ?? null }, status: "deterministic-source-calculation" } });
-    }
     if (!apiKey) {
       return NextResponse.json({
         error: "PULSE AI needs an OpenAI API key. Add OPENAI_API_KEY to web/.env.local, restart the app, and try again. Your question history will still be saved in this browser."
