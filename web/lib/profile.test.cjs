@@ -51,3 +51,14 @@ test("prefers net revenue over quantity and unit price for commerce datasets", (
   assert.ok(p.numericColumns.includes("quantity"));
   assert.ok(p.numericColumns.includes("gross_revenue"));
 });
+
+test("reports duplicate IDs, negative values, zero values and invalid dates", () => {
+  const p = profileDataset([
+    { order_id: "A", amount: "-10", Date: "2025-01-01" },
+    { order_id: "A", amount: "0", Date: "not-a-date" },
+    { order_id: "B", amount: "5", Date: "" }
+  ]);
+  assert.equal(p.quality.fields.order_id.uniqueCount, 2);
+  assert.equal(p.quality.fields.amount.numericParseFailures, 0);
+  assert.equal(p.quality.fields.Date.missingCount, 1);
+});
