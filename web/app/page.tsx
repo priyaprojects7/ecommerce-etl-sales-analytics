@@ -241,35 +241,81 @@ export default function Home() {
       groupAccessor:(row:any)=>dimension&&row.raw?row.raw[dimension]:row.category
     });
   },[rows,category,statusFilter,search,datasetProfile]);
-  const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
-  const totalOrders = new Set(filtered.map(r=>r.id)).size;
-  const units = filtered.reduce((a,r)=>a+r.qty,0);
-  const aov = totalOrders ? totalSales/totalOrders : 0;
   const isRetailDataset = datasetProfile.kind === "Retail / sales";
-  const primaryMetricLabel = String(datasetProfile.metric || "Primary measure");
-  const averagePrimaryMetric = filtered.length ? totalSales/filtered.length : 0;
-  const primaryMetricTotal = primaryMetricLabel === "Record count" ? filtered.length : totalSales;
+  const primaryMetricLabel = String(datasetProfile.metric || "Record count");
+  const parseMetric = (value:any):number|null => {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const source=String(value).trim();
+    const normalized=(source.startsWith("(")&&source.endsWith(")")?"-"+source.slice(1,-1):source).replace(/[$,%\s]/g,"").replace(/,/g,"");
+    if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null;
+    const parsed=Number(normalized); return Number.isFinite(parsed)?parsed:null;
+  };
+  const primaryValues = filtered.map(r=>primaryMetricLabel==="Record count"?1:parseMetric(r.raw?.[primaryMetricLabel])).filter((v):v is number=>v!==null);
+  const primaryMetricTotal = primaryValues.reduce((sum,value)=>sum+value,0);
+  const averagePrimaryMetric = primaryValues.length ? primaryMetricTotal/primaryValues.length : 0;
+  const orderField = datasetProfile.headers?.find((field:string)=>/(^|[_\s-])(order|transaction|invoice)[_\s-]?id($|[_\s-])/i.test(field)) || null;
+  const customerField = datasetProfile.headers?.find((field:string)=>/(^|[_\s-])(customer|client|buyer|user)[_\s-]?id($|[_\s-])/i.test(field)) || null;
+  const totalOrders = orderField ? new Set(filtered.map(r=>r.raw?.[orderField]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=="").map(String)).size : null;
+  const customerCount = customerField ? new Set(filtered.map(r=>r.raw?.[customerField]).filter(v=>v!==null&&v!==undefined&&String(v).trim()!=="").map(String)).size : null;
+  const unitsField = (datasetProfile.numericColumns||[]).find((field:string)=>/^(quantity|qty|units|units_sold|unit_count)$/i.test(field)) || null;
+  const unitValues = unitsField ? filtered.map(r=>parseMetric(r.raw?.[unitsField])).filter((v):v is number=>v!==null) : [];
+  const units = unitValues.reduce((sum,value)=>sum+value,0);
+  const salesField = datasetProfile.numericColumns?.find((field:string)=>/^(sales|weekly_sales|net_revenue|gross_revenue|revenue|total_sales|sales_amount|amount)$/i.test(field)) || null;
+  const totalSales = salesField ? filtered.map(r=>parseMetric(r.raw?.[salesField])).filter((v):v is number=>v!==null).reduce((sum,value)=>sum+value,0) : primaryMetricTotal;
+  const aov = orderField && salesField ? (() => {
+    const grouped=new Map<string,number>();
+    filtered.forEach(r=>{const id=r.raw?.[orderField],value=parseMetric(r.raw?.[salesField]);if(id!==null&&id!==undefined&&String(id).trim()!==""&&value!==null)grouped.set(String(id),(grouped.get(String(id))||0)+value);});
+    return grouped.size?[...grouped.values()].reduce((sum,value)=>sum+value,0)/grouped.size:0;
+  })() : 0;
   const primaryDimensionLabel = String(datasetProfile.dimensionColumns?.[0] || "Groups");
-  const hasCost = filtered.some(r=>r.cost>0);
-  const profit = filtered.reduce((a,r)=>a+(r.sales-r.cost),0);
+  const costField=datasetProfile.numericColumns?.find((field:string)=>/^(cost|cogs|total_cost|expense)$/i.test(field)) || null;
+  const hasCost=Boolean(salesField&&costField&&filtered.some(r=>parseMetric(r.raw?.[costField])!==null));
+  const profit=hasCost?filtered.reduce((sum,r)=>sum+(parseMetric(r.raw?.[salesField!])??0)-(parseMetric(r.raw?.[costField!])??0),0):0;
   const categories = [...new Set(rows.map(r=>r.category))].sort();
   const monthly = useMemo(()=>{
     const grouped = new Map<string,{month:string,sales:number,orders:Set<string>,sortKey:number}>();
-    filtered.filter(r=>r.date.getTime()>0).forEach(r=>{const sortKey=new Date(r.date.getFullYear(),r.date.getMonth(),1).getTime();const month=r.date.toLocaleString("en-US",{month:"short",year:"2-digit"});if(!grouped.has(month))grouped.set(month,{month,sales:0,orders:new Set(),sortKey});const v=grouped.get(month)!;v.sales+=r.sales;v.orders.add(r.id);});
-    return [...grouped.values()].map(v=>({month:v.month,sales:Math.round(v.sales),orders:v.orders.size,sortKey:v.sortKey})).sort((a,b)=>a.sortKey-b.sortKey);
-  },[filtered]);
+    filtered.forEach(r=>{
+      if(r.date.getTime()<=0)return;
+      const sortKey=new Date(r.date.getFullYear(),r.date.getMonth(),1).getTime();
+      const month=r.date.toLocaleString("en-US",{month:"short",year:"2-digit"});
+      if(!grouped.has(month))grouped.set(month,{month,sales:0,orders:new Set(),sortKey});
+      const v=grouped.get(month)!;
+      const amount=parseMetric(r.raw?.[salesField||primaryMetricLabel]);
+      if(amount!==null)v.sales+=amount;
+      if(orderField){const id=r.raw?.[orderField];if(id!==null&&id!==undefined&&String(id).trim()!=="")v.orders.add(String(id));}
+    });
+    return [...grouped.values()].map(v=>({month:v.month,sales:Number(v.sales.toFixed(2)),orders:orderField?v.orders.size:0,sortKey:v.sortKey})).sort((a,b)=>a.sortKey-b.sortKey);
+  },[filtered,datasetProfile,primaryMetricLabel,salesField,orderField]);
   const categoryData = useMemo(()=>{
-    const m=new Map<string,number>();filtered.forEach(r=>m.set(r.category,(m.get(r.category)||0)+r.sales));
-    return [...m.entries()].map(([name,value])=>({name,value:Math.round(value)})).sort((a,b)=>b.value-a.value);
-  },[filtered]);
+    const dimension=datasetProfile.dimensionColumns?.[0];
+    const groups=new Map<string,number>();
+    filtered.forEach(r=>{
+      const rawValue=dimension?r.raw?.[dimension]:null;
+      const name=rawValue===null||rawValue===undefined||String(rawValue).trim()===""?"Missing":String(rawValue);
+      const value=parseMetric(r.raw?.[primaryMetricLabel]);
+      groups.set(name,(groups.get(name)||0)+(value??0));
+    });
+    return [...groups.entries()].map(([name,value])=>({name,value:Number(value.toFixed(2))})).sort((a,b)=>b.value-a.value);
+  },[filtered,datasetProfile,primaryMetricLabel]);
   const topProducts = useMemo(()=>{
-    const m=new Map<string,{name:string,sales:number,units:number}>();filtered.forEach(r=>{const v=m.get(r.product)||{name:r.product,sales:0,units:0};v.sales+=r.sales;v.units+=r.qty;m.set(r.product,v);});
-    return [...m.values()].sort((a,b)=>b.sales-a.sales).slice(0,6);
-  },[filtered]);
+    const dimension=datasetProfile.dimensionColumns?.find((field:string)=>/(product|item|category|store|department|team|region|branch|site)/i.test(field)) || datasetProfile.dimensionColumns?.[0];
+    const groups=new Map<string,{name:string,sales:number,units:number}>();
+    filtered.forEach(r=>{
+      const rawValue=dimension?r.raw?.[dimension]:null;
+      const name=rawValue===null||rawValue===undefined||String(rawValue).trim()===""?"Missing":String(rawValue);
+      const value=parseMetric(r.raw?.[primaryMetricLabel])??0;
+      const current=groups.get(name)||{name,sales:0,units:0};
+      current.sales+=value;
+      current.units+=unitsField?(parseMetric(r.raw?.[unitsField])??0):1;
+      groups.set(name,current);
+    });
+    return [...groups.values()].sort((a,b)=>b.sales-a.sales).slice(0,6);
+  },[filtered,datasetProfile,primaryMetricLabel,unitsField]);
   const recent = [...filtered].sort((a,b)=>b.date.getTime()-a.date.getTime()).slice(0,7);
-  const customerPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,orders:Set<string>}>();filtered.forEach(r=>{const v=m.get(r.customer)||{name:r.customer,sales:0,orders:new Set<string>()};v.sales+=r.sales;v.orders.add(r.id);m.set(r.customer,v);});return [...m.values()].map(v=>({...v,orders:v.orders.size})).sort((a,b)=>b.sales-a.sales).slice(0,20);},[filtered]);
-  const cityPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,orders:Set<string>}>();filtered.forEach(r=>{const v=m.get(r.city)||{name:r.city,sales:0,orders:new Set<string>()};v.sales+=r.sales;v.orders.add(r.id);m.set(r.city,v);});return [...m.values()].map(v=>({...v,orders:v.orders.size})).sort((a,b)=>b.sales-a.sales);},[filtered]);
-  const productPerformance = useMemo(()=>{const m=new Map<string,{name:string,sales:number,units:number}>();filtered.forEach(r=>{const v=m.get(r.product)||{name:r.product,sales:0,units:0};v.sales+=r.sales;v.units+=r.qty;m.set(r.product,v);});return [...m.values()].sort((a,b)=>b.sales-a.sales);},[filtered]);
+  const customerPerformance = useMemo(()=>{if(!customerField)return [];const groups=new Map<string,{name:string,sales:number,orders:Set<string>}>();filtered.forEach(r=>{const id=r.raw?.[customerField];if(id===null||id===undefined||String(id).trim()==="")return;const name=String(id);const current=groups.get(name)||{name,sales:0,orders:new Set<string>()};current.sales+=parseMetric(r.raw?.[primaryMetricLabel])??0;const order=r.raw?.[orderField||""];if(order!==null&&order!==undefined&&String(order).trim()!=="")current.orders.add(String(order));groups.set(name,current);});return [...groups.values()].map(v=>({...v,orders:orderField?v.orders.size:undefined})).sort((a,b)=>b.sales-a.sales).slice(0,20);},[filtered,customerField,orderField,primaryMetricLabel]);
+  const cityPerformance = useMemo(()=>{const field=datasetProfile.headers?.find((key:string)=>/(city|location|region|country|store|branch|site)/i.test(key));if(!field)return [];const groups=new Map<string,{name:string,sales:number}>();filtered.forEach(r=>{const raw=r.raw?.[field];if(raw===null||raw===undefined||String(raw).trim()==="")return;const name=String(raw);const current=groups.get(name)||{name,sales:0};current.sales+=parseMetric(r.raw?.[primaryMetricLabel])??0;groups.set(name,current);});return [...groups.values()].sort((a,b)=>b.sales-a.sales);},[filtered,datasetProfile,primaryMetricLabel]);
+  const productPerformance = topProducts;
   const insights = isRetailDataset ? [
     categoryData[0] ? categoryData[0].name+" leads the current selection with "+Math.round(categoryData[0].value/Math.max(totalSales,1)*100)+"% of sales." : "Upload data to generate insights.",
     topProducts[0] ? topProducts[0].name+" is your highest-selling product in this view." : "No product activity in this selection.",
@@ -740,7 +786,7 @@ export default function Home() {
         </div>
         <div className="section-line"><span>KEY NUMBERS</span><span className="updated">Based on the current filters</span></div>
         <div className="kpi-grid">
-          {isRetailDataset?<><Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Current selection" icon={Wallet} tint="violet" spark={[]}/><Kpi title="Orders / records" value={totalOrders.toLocaleString()} change="" positive={false} note="Distinct identifiers" icon={ShoppingBag} tint="mint" spark={[]}/><Kpi title="Average per order" value={money(aov)} change="" positive={false} note="Sales divided by distinct IDs" icon={Target} tint="amber" spark={[]}/><Kpi title={hasCost?"Gross profit":"Units / records"} value={hasCost?shortMoney(profit):units.toLocaleString()} change="" positive={false} note={hasCost?"Estimated from supplied costs":"Quantity or record count"} icon={hasCost?TrendingUp:Boxes} tint="blue" spark={[]}/></>:<><Kpi title="Records" value={filtered.length.toLocaleString()} change="" positive={false} note="Rows in current selection" icon={FileSpreadsheet} tint="violet" spark={[]}/><Kpi title={primaryMetricLabel+" · total"} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={primaryMetricLabel==="Record count"?"Count of uploaded records":"Sum of detected measure"} icon={Activity} tint="mint" spark={[]}/><Kpi title={primaryMetricLabel+" · average"} value={(primaryMetricLabel==="Record count"?1:averagePrimaryMetric).toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note="Average across records" icon={Target} tint="amber" spark={[]}/><Kpi title={"Unique "+primaryDimensionLabel} value={new Set(filtered.map(r=>r.category)).size.toLocaleString()} change="" positive={false} note="Distinct dimension values" icon={Users} tint="blue" spark={[]}/></>}
+          {isRetailDataset?<><Kpi title="Total sales" value={shortMoney(totalSales)} change="" positive={false} note="Current selection" icon={Wallet} tint="violet" spark={[]}/><Kpi title="Orders / records" value={totalOrders===null?filtered.length.toLocaleString()+" rows":totalOrders.toLocaleString()} change="" positive={false} note={totalOrders===null?"Order ID not detected":"Distinct order IDs"} icon={ShoppingBag} tint="mint" spark={[]}/><Kpi title={orderField?"Average order value":"Average per record"} value={orderField?money(aov):money(averagePrimaryMetric)} change="" positive={false} note={orderField?"Summed line items per order":"No order identifier found"} icon={Target} tint="amber" spark={[]}/><Kpi title={hasCost?"Gross profit":"Units / records"} value={hasCost?shortMoney(profit):unitsField?units.toLocaleString():filtered.length.toLocaleString()} change="" positive={false} note={hasCost?"Based on supplied cost field":unitsField?"Quantity or unit count":"Uploaded records"} icon={hasCost?TrendingUp:Boxes} tint="blue" spark={[]}/></>:<><Kpi title="Records" value={filtered.length.toLocaleString()} change="" positive={false} note="Rows in current selection" icon={FileSpreadsheet} tint="violet" spark={[]}/><Kpi title={primaryMetricLabel+" · total"} value={primaryMetricTotal.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={primaryMetricLabel==="Record count"?"Count of uploaded records":"Sum of valid source values"} icon={Activity} tint="mint" spark={[]}/><Kpi title={primaryMetricLabel+" · average"} value={averagePrimaryMetric.toLocaleString(undefined,{maximumFractionDigits:2})} change="" positive={false} note={"Average of "+primaryValues.length.toLocaleString()+" valid values"} icon={Target} tint="amber" spark={[]}/><Kpi title={customerCount===null?"Distinct "+primaryDimensionLabel:"Unique customers"} value={(customerCount===null?new Set(filtered.map(r=>r.category)).size:customerCount).toLocaleString()} change="" positive={false} note={customerCount===null?"Distinct dimension values":"From detected customer IDs"} icon={Users} tint="blue" spark={[]}/></>}
         </div>
         {investigation&&<div className="panel" style={{marginTop:18,padding:22}}>
           <div className="panel-head"><div><div className="panel-kicker">PULSE INVESTIGATION · DESCRIPTIVE ANALYSIS</div><h2>What changed, and where?</h2><p>Compares the latest {investigation.periodDays} days with the preceding {investigation.periodDays} days. Uses {investigation.metric} grouped by {investigation.groupBy}.</p></div><span className="chart-type-label">30-DAY COMPARISON</span></div>
