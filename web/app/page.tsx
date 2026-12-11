@@ -362,6 +362,17 @@ export default function Home() {
     const cells=filtered.length*(datasetProfile.headers||[]).length;
     return {records:filtered.length,fields:(datasetProfile.headers||[]).length,numeric:numeric.length,dimensions:dimensions.length,metric:metric||"Record count",valid:values.length,total,average,missing,missingPercent:cells?missing/cells*100:0,dateField:datasetProfile.dateColumn||null};
   },[filtered,datasetProfile]);
+  const overviewSegmentRankings = useMemo(()=>{
+    const metric=datasetProfile.metric;
+    const fields=(datasetProfile.dimensionColumns||[]).slice(0,4);
+    const parse=(value:any)=>{if(typeof value==="number")return Number.isFinite(value)?value:null;const raw=String(value??"").trim();if(!raw)return null;const normalized=(raw.startsWith("(")&&raw.endsWith(")")?"-"+raw.slice(1,-1):raw).replace(/[$,%\\s,]/g,"");const n=Number(normalized);return Number.isFinite(n)?n:null;};
+    return fields.map((field:string)=>{
+      const groups=new Map<string,{name:string,total:number,records:number}>();
+      filtered.forEach((row:any)=>{const name=String(row.raw?.[field]??"Unspecified").trim()||"Unspecified";const value=metric==="Record count"?1:parse(row.raw?.[metric]??row.sales);if(value===null)return;const entry=groups.get(name)||{name,total:0,records:0};entry.total+=value;entry.records+=1;groups.set(name,entry);});
+      const ranked=[...groups.values()].map(item=>({...item,average:item.records?item.total/item.records:0})).sort((a,b)=>b.total-a.total);
+      return {field,ranked,top:ranked[0]||null,bottom:ranked.length>1?ranked[ranked.length-1]:null};
+    }).filter(item=>item.ranked.length>0);
+  },[filtered,datasetProfile]);
   const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
   const isRetailDataset = datasetProfile.kind === "Retail / sales";
   const hasOrderIdentifier = Boolean(datasetProfile.orderIdColumn);
@@ -860,54 +871,88 @@ export default function Home() {
         <section className="panel" style={{marginBottom:18,padding:24}}>
           <div className="panel-head" style={{marginBottom:18}}>
             <div>
-              <div className="panel-kicker">YOUR DATASET · FIRST BRIEFING</div>
-              <h2>What should the business know?</h2>
-              <p>A plain-English readout of the changes, the segments behind them, and where to look next.</p>
+              <div className="panel-kicker">INSIGHTPEER · BUSINESS BRIEFING</div>
+              <h2>Your business, explained.</h2>
+              <p>The first answers a business team usually needs, with evidence from the selected dataset.</p>
             </div>
-            <button className="secondary-btn compact" onClick={()=>{setChatInput("Give me an executive summary of this dataset. Explain the biggest changes, the business drivers, risks, and recommended next steps in plain English.");setChatOpen(true);}}>Ask Ivy for a briefing</button>
+            <button className="secondary-btn compact" onClick={()=>{setChatInput("Prepare a complete business briefing from this dataset. Explain performance, changes and evidence-backed drivers, segments needing attention, unusual risks, recommended next steps, and likely questions from business teams. Clearly separate measured facts from possible explanations.");setChatOpen(true);}}>Ask Ivy for the full briefing</button>
           </div>
-          {investigation ? <div style={{borderRadius:14,padding:18,background:"linear-gradient(110deg,rgba(111,139,219,.10),rgba(84,190,164,.10))",marginBottom:16}}>
-            <div style={{fontSize:10,fontWeight:800,letterSpacing:1.2,color:"#71809a",marginBottom:8}}>THE BIGGEST RECENT CHANGE</div>
-            <div style={{fontSize:21,fontWeight:750,color:"#263954",lineHeight:1.35}}>
-              {investigation.changePercent===null?"The latest period cannot be compared with the previous period.":<> {investigation.metric} {investigation.change>=0?"increased":"decreased"} by <span style={{color:investigation.change>=0?"#168c73":"#c45f70"}}>{Math.abs(investigation.changePercent).toFixed(1)}%</span> in the latest {investigation.periodDays} days.</>}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12,marginBottom:16}}>
+            <div style={{background:"#f5f8ff",border:"1px solid #e2eaf8",borderRadius:13,padding:15}}>
+              <div className="panel-kicker">BUSINESS PERFORMANCE</div>
+              <div style={{fontSize:17,fontWeight:750,color:"#263954",marginTop:8}}>{insightSummary.metric}</div>
+              <div style={{fontSize:22,fontWeight:800,color:"#263954",marginTop:4}}>{insightSummary.valid?insightSummary.total.toLocaleString(undefined,{maximumFractionDigits:1}):"Not available"}</div>
+              <p style={{fontSize:11,color:"#718096",marginTop:5}}>Across {insightSummary.valid.toLocaleString()} records with a usable measure. Average per record: {insightSummary.valid?(insightSummary.average).toLocaleString(undefined,{maximumFractionDigits:1}):"—"}.</p>
             </div>
-            <p style={{fontSize:12,color:"#66758c",marginTop:7}}>Compared with the {investigation.periodDays} days before that · {investigation.previous.records.toLocaleString()} records previously and {investigation.current.records.toLocaleString()} most recently. This describes the change; it does not claim what caused it.</p>
-            <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginTop:12}}>
-              <span style={{fontSize:11,color:"#64748b"}}>Compare:</span>
-              {[7,30,90,180].map(days=><button key={days} className={investigationPeriodDays===days?"primary-btn compact":"secondary-btn compact"} onClick={()=>setInvestigationPeriodDays(days)}>{days} days</button>)}
+            <div style={{background:"#f1faf7",border:"1px solid #dcefe8",borderRadius:13,padding:15}}>
+              <div className="panel-kicker">WHAT CHANGED</div>
+              {investigation&&investigation.changePercent!==null?<><div style={{fontSize:27,fontWeight:800,color:investigation.change>=0?"#168c73":"#c45f70",marginTop:8}}>{investigation.change>=0?"+":""}{investigation.changePercent.toFixed(1)}%</div><p style={{fontSize:11,color:"#718096",marginTop:5}}>{investigation.metric} {investigation.change>=0?"increased":"decreased"} over the latest {investigation.periodDays} days versus the previous period.</p></>:<p style={{fontSize:13,color:"#718096",marginTop:12}}>Not enough dated records in both periods to calculate a reliable change.</p>}
+              <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}}>{[7,30,90,180].map(days=><button key={days} className={investigationPeriodDays===days?"primary-btn compact":"secondary-btn compact"} onClick={()=>setInvestigationPeriodDays(days)}>{days}d</button>)}</div>
             </div>
-          </div> : <div style={{padding:16,border:"1px dashed #d7dfec",borderRadius:12,marginBottom:16,color:"#64748b",fontSize:13}}>There is not enough dated data in the current selection to compare two periods. Add a date field or widen the date range to generate a change summary.</div>}
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:14}}>
+            <div style={{background:"#fff9ef",border:"1px solid #f2e8d5",borderRadius:13,padding:15}}>
+              <div className="panel-kicker">DATA COMPLETENESS</div>
+              <div style={{fontSize:27,fontWeight:800,color:"#9a6a27",marginTop:8}}>{(100-insightSummary.missingPercent).toFixed(1)}%</div>
+              <p style={{fontSize:11,color:"#718096",marginTop:5}}>Estimated filled cells across the selected records. {insightSummary.missing.toLocaleString()} missing cells need review.</p>
+            </div>
+            <div style={{background:"#f7f4ff",border:"1px solid #e9e2f7",borderRadius:13,padding:15}}>
+              <div className="panel-kicker">ATTENTION SIGNALS</div>
+              <div style={{fontSize:27,fontWeight:800,color:"#6c58a8",marginTop:8}}>{automatedInsights.filter((item:any)=>item.severity==="high").length+(anomalySignals?.count||0)}</div>
+              <p style={{fontSize:11,color:"#718096",marginTop:5}}>High-priority findings and unusual values to review. These are signals, not confirmed business problems.</p>
+            </div>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:14}}>
             <div style={{border:"1px solid #e3e9f2",borderRadius:13,padding:17}}>
-              <div className="panel-kicker">WHERE TO LOOK FIRST</div>
-              <h3 style={{fontSize:15,margin:"7px 0 10px"}}>Segments driving the change</h3>
-              {investigation?.drivers?.length ? investigation.drivers.slice(0,4).map((driver:any,index:number)=><div key={driver.name} style={{display:"flex",justifyContent:"space-between",gap:12,padding:"9px 0",borderTop:"1px solid #edf1f6",fontSize:12}}>
-                <span style={{color:"#344761"}}><b>{index+1}. {driver.name}</b><small style={{display:"block",color:"#8491a4",marginTop:3}}>{driver.previousRecords} → {driver.currentRecords} records</small></span>
-                <span style={{fontWeight:750,color:driver.contribution>=0?"#168c73":"#c45f70",whiteSpace:"nowrap"}}>{driver.contribution>0?"+":""}{driver.contributionShare===null?"—":driver.contributionShare.toFixed(1)+"%"}<small style={{display:"block",fontWeight:400,color:"#8491a4",textAlign:"right"}}>of net change</small></span>
-              </div>) : <p style={{fontSize:12,color:"#8491a4"}}>No segment-level period comparison is available yet.</p>}
+              <div className="panel-kicker">WHAT IS DRIVING PERFORMANCE?</div>
+              <h3 style={{fontSize:15,margin:"7px 0 10px"}}>Segments behind the numbers</h3>
+              {investigation?.drivers?.length?investigation.drivers.slice(0,4).map((driver:any,index:number)=><div key={driver.name} style={{padding:"9px 0",borderTop:"1px solid #edf1f6",display:"flex",justifyContent:"space-between",gap:12,fontSize:12}}>
+                <span><b>{index+1}. {driver.name}</b><small style={{display:"block",color:"#8491a4",marginTop:3}}>{driver.previousRecords} → {driver.currentRecords} records</small></span>
+                <b style={{color:driver.contribution>=0?"#168c73":"#c45f70",whiteSpace:"nowrap"}}>{driver.contributionShare===null?"—":(driver.contributionShare>0?"+":"")+driver.contributionShare.toFixed(1)+"%"}<small style={{display:"block",fontWeight:400,color:"#8491a4",textAlign:"right"}}>of net change</small></b>
+              </div>):<p style={{fontSize:12,color:"#8491a4"}}>A period comparison is not available. Check that the dataset has a usable date and numeric measure.</p>}
+              <p style={{fontSize:10,color:"#8491a4",marginTop:9}}>These segments explain the measured change mathematically. They do not prove the underlying business cause.</p>
             </div>
             <div style={{border:"1px solid #e3e9f2",borderRadius:13,padding:17}}>
-              <div className="panel-kicker">FINDINGS WORTH SHARING</div>
-              <h3 style={{fontSize:15,margin:"7px 0 10px"}}>What stands out</h3>
-              {automatedInsights.filter((item:any)=>["trend","concentration","time-series-anomaly","relationship"].includes(item.type)).slice(0,4).length ? automatedInsights.filter((item:any)=>["trend","concentration","time-series-anomaly","relationship"].includes(item.type)).slice(0,4).map((item:any,index:number)=><div key={item.type+"-"+index} style={{padding:"9px 0",borderTop:"1px solid #edf1f6"}}>
+              <div className="panel-kicker">WHICH AREAS NEED ATTENTION?</div>
+              <h3 style={{fontSize:15,margin:"7px 0 10px"}}>Largest and smallest segments</h3>
+              {overviewSegmentRankings.length?overviewSegmentRankings.slice(0,3).map((item:any)=><div key={item.field} style={{padding:"9px 0",borderTop:"1px solid #edf1f6"}}>
+                <b style={{fontSize:12,color:"#344761"}}>{item.field}</b>
+                {item.top&&<p style={{fontSize:11,color:"#168c73",marginTop:5}}>Largest total: {item.top.name} · {item.top.total.toLocaleString(undefined,{maximumFractionDigits:1})} across {item.top.records.toLocaleString()} records</p>}
+                {item.bottom&&<p style={{fontSize:11,color:"#b56b55",marginTop:3}}>Smallest total: {item.bottom.name} · {item.bottom.total.toLocaleString(undefined,{maximumFractionDigits:1})} across {item.bottom.records.toLocaleString()} records</p>}
+              </div>):<p style={{fontSize:12,color:"#8491a4"}}>No categorical fields are available for segment comparisons.</p>}
+              <p style={{fontSize:10,color:"#8491a4",marginTop:8}}>Totals show scale, not whether a segment is healthy. Compare per-record averages and business targets before judging performance.</p>
+            </div>
+            <div style={{border:"1px solid #e3e9f2",borderRadius:13,padding:17}}>
+              <div className="panel-kicker">WHAT LOOKS UNUSUAL OR RISKY?</div>
+              <h3 style={{fontSize:15,margin:"7px 0 10px"}}>Signals to review</h3>
+              {automatedInsights.slice(0,5).map((item:any,index:number)=><div key={item.type+"-"+index} style={{padding:"8px 0",borderTop:"1px solid #edf1f6"}}>
                 <div style={{display:"flex",alignItems:"center",gap:7}}><span style={{width:7,height:7,borderRadius:8,background:item.severity==="high"?"#d97757":item.severity==="medium"?"#d5a34d":"#5a9e91"}}/><b style={{fontSize:12,color:"#344761"}}>{item.title}</b></div>
-                <p style={{fontSize:11,color:"#718096",lineHeight:1.55,marginTop:4}}>{item.summary}</p>
-              </div>) : <p style={{fontSize:12,color:"#8491a4"}}>No strong trend, concentration, or relationship was detected in the current selection. That is different from saying there are no business risks.</p>}
+                <p style={{fontSize:11,color:"#718096",lineHeight:1.5,marginTop:4}}>{item.summary}</p>
+                <p style={{fontSize:10,color:"#9aa4b2",marginTop:3}}>{item.caveat}</p>
+              </div>)}
+              {anomalySignals?.count>0&&<p style={{fontSize:11,color:"#9a6a27",marginTop:8}}>{anomalySignals.count} unusual {anomalySignals.field} values fall outside the statistical review range. They need checking, not automatic removal.</p>}
+              {!automatedInsights.length&&!(anomalySignals?.count>0)&&<p style={{fontSize:12,color:"#8491a4"}}>No strong statistical warning was detected by the available checks. This does not rule out risks the dataset cannot measure.</p>}
             </div>
           </div>
-          <div style={{marginTop:16,paddingTop:14,borderTop:"1px solid #edf1f6"}}>
-            <div className="panel-kicker">QUESTIONS PEOPLE USUALLY ASK</div>
-            <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:9}}>
+          <div style={{marginTop:15,border:"1px solid #e3e9f2",borderRadius:13,padding:17}}>
+            <div className="panel-kicker">WHAT SHOULD SOMEONE DO NEXT?</div>
+            <h3 style={{fontSize:15,margin:"7px 0 10px"}}>Suggested next steps</h3>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
+              {(investigation?.change<0?[{title:"Investigate the decline",body:"Start with the segments contributing most to the negative change and check what changed in those groups."}]:[]).concat(automatedInsights.some((item:any)=>item.type==="concentration")?[{title:"Review dependency risk",body:"Check whether the business relies too heavily on the leading segment and whether a disruption plan is needed."}]:[]).concat((anomalySignals?.count||0)>0?[{title:"Validate unusual records",body:"Review the flagged source rows with the business owner before changing or excluding any values."}]:[]).concat(insightSummary.missing>0?[{title:"Resolve missing information",body:"Identify which fields are incomplete and whether the missing values affect reporting or decisions."}]:[]).concat([{title:"Confirm the business context",body:"Ask the data owner about promotions, pricing, supply, policy or operational events before treating a statistical relationship as a cause."}]).slice(0,4).map((step:any,index:number)=><div key={step.title} style={{background:"#f8fafd",borderRadius:10,padding:12}}><b style={{fontSize:12,color:"#344761"}}>{index+1}. {step.title}</b><p style={{fontSize:11,color:"#718096",lineHeight:1.5,marginTop:5}}>{step.body}</p></div>)}
+            </div>
+          </div>
+          <div style={{marginTop:15,borderTop:"1px solid #edf1f6",paddingTop:14}}>
+            <div className="panel-kicker">ANSWERS TO THE QUESTIONS TEAMS ASK MOST</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:9,marginTop:10}}>
               {[
-                ...(datasetProfile.dimensionColumns?.length ? [`Which ${datasetProfile.dimensionColumns[0]} contributed most to the recent change?`] : []),
-                ...(datasetProfile.headers?.some((field:string)=>/holiday|promotion|campaign/i.test(field)) ? ["How do holiday or promotion periods compare with regular periods?"] : []),
-                ...(datasetProfile.numericColumns?.length>1 ? ["Which numeric factors are most strongly associated with the main measure?"] : []),
-                "What are the strongest trends and unusual movements?",
-                "Summarize the most important things I should tell the business."
-              ].slice(0,4).map(question=><button key={question} className="secondary-btn compact" onClick={()=>{setChatInput(question);setChatOpen(true);}}>{question}</button>)}
+                "Summarize this dataset for a non-technical manager.",
+                "What changed most, and which segments contributed to it?",
+                "Which products, stores, customers or regions need attention?",
+                "What unusual patterns or data risks should I know about?",
+                "What actions should the business take next?",
+                "What explains the change, and what evidence is still missing?"
+              ].map(question=><button key={question} className="secondary-btn compact" style={{textAlign:"left",whiteSpace:"normal",minHeight:42}} onClick={()=>{setChatInput(question);setChatOpen(true);}}>{question}</button>)}
             </div>
           </div>
-          <div style={{fontSize:10,color:"#8793a5",marginTop:14}}>Based on {filtered.length.toLocaleString()} selected records. Statistical flags and correlations are leads for investigation, not proof of errors or causes. Detailed data-quality checks remain in Investigate.</div>
+          <div style={{fontSize:10,color:"#8793a5",marginTop:14}}>Prepared from {filtered.length.toLocaleString()} selected records. Findings are descriptive. Contributions show where a change is recorded; causal explanations require supporting fields or business context. Recommendations are review steps, not automatic decisions.</div>
         </section>
         <div className="grid-main">
           <div className="panel revenue-panel">
