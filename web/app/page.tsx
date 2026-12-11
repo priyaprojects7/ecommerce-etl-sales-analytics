@@ -899,11 +899,12 @@ export default function Home() {
             <div className="panel-kicker">QUESTIONS PEOPLE USUALLY ASK</div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:9}}>
               {[
-                "Which stores contributed most to the recent change?",
+                ...(datasetProfile.dimensionColumns?.length ? [`Which ${datasetProfile.dimensionColumns[0]} contributed most to the recent change?`] : []),
+                ...(datasetProfile.headers?.some((field:string)=>/holiday|promotion|campaign/i.test(field)) ? ["How do holiday or promotion periods compare with regular periods?"] : []),
+                ...(datasetProfile.numericColumns?.length>1 ? ["Which numeric factors are most strongly associated with the main measure?"] : []),
                 "What are the strongest trends and unusual movements?",
-                "How do holiday weeks compare with non-holiday weeks?",
-                "Which factors are associated with higher weekly sales?"
-              ].map(question=><button key={question} className="secondary-btn compact" onClick={()=>{setChatInput(question);setChatOpen(true);}}>{question}</button>)}
+                "Summarize the most important things I should tell the business."
+              ].slice(0,4).map(question=><button key={question} className="secondary-btn compact" onClick={()=>{setChatInput(question);setChatOpen(true);}}>{question}</button>)}
             </div>
           </div>
           <div style={{fontSize:10,color:"#8793a5",marginTop:14}}>Based on {filtered.length.toLocaleString()} selected records. Statistical flags and correlations are leads for investigation, not proof of errors or causes. Detailed data-quality checks remain in Investigate.</div>
