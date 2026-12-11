@@ -40,37 +40,74 @@ test("profiles sensitive fields and numeric parse failures without exposing valu
   assert.ok(p.quality.warnings.some((warning) => warning.includes("personal information")));
 });
 
-
-test("prefers net revenue over quantity and unit price for commerce datasets", () => {
+test("detects day-month-year dates used by Walmart sales exports", () => {
+  const rows = [
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: "1643690.90" },
+    { Store: 1, Date: "12-02-2010", Weekly_Sales: "1641957.44" },
+    { Store: 2, Date: "19-02-2010", Weekly_Sales: "841127.55" }
+  ];
+  const p = profileDataset(rows, "Walmart_Sales.csv");
+  assert.equal(p.dateColumn, "Date");
+  assert.equal(p.metric, "Weekly_Sales");
+  assert.equal(p.orderIdColumn, null);
+});
+test("does not treat Store or Customer IDs as order identifiers", () => {
   const p = profileDataset([
-    { order_id: "1", product: "A", quantity: 2, unit_price: 10, gross_revenue: 20, net_revenue: 18 },
-    { order_id: "2", product: "B", quantity: 3, unit_price: 10, gross_revenue: 30, net_revenue: 27 },
-    { order_id: "3", product: "A", quantity: 1, unit_price: 10, gross_revenue: 10, net_revenue: 9 }
-  ], "ecommerce_orders.csv");
-  assert.equal(p.metric, "net_revenue");
-  assert.ok(p.numericColumns.includes("quantity"));
-  assert.ok(p.numericColumns.includes("gross_revenue"));
+    { Store: 1, Customer_ID: "C1", Weekly_Sales: 100 },
+    { Store: 2, Customer_ID: "C2", Weekly_Sales: 200 }
+  ]);
+  assert.equal(p.orderIdColumn, null);
+});
+test("detects actual order identifiers", () => {
+  const p = profileDataset([
+    { Order_ID: "O1", Store: 1, Sales: 100 },
+    { Order_ID: "O2", Store: 1, Sales: 200 }
+  ]);
+  assert.equal(p.orderIdColumn, "Order_ID");
 });
 
-test("reports duplicate IDs, negative values, zero values and invalid dates", () => {
+test("does not interpret numeric store identifiers as dates", () => {
   const p = profileDataset([
-    { order_id: "A", amount: "-10", Date: "2025-01-01" },
-    { order_id: "A", amount: "0", Date: "not-a-date" },
-    { order_id: "B", amount: "5", Date: "" }
-  ]);
-  assert.equal(p.quality.fields.order_id.uniqueCount, 2);
-  assert.equal(p.quality.fields.amount.numericParseFailures, 0);
-  assert.equal(p.quality.fields.Date.missingCount, 1);
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: 1643690.90 },
+    { Store: 2, Date: "12-02-2010", Weekly_Sales: 1641957.44 },
+    { Store: 3, Date: "19-02-2010", Weekly_Sales: 1611968.17 }
+  ], "Walmart_Sales.csv");
+  assert.equal(p.dateColumn, "Date");
+  assert.equal(p.quality.fields.Date.dateParseFailures, 0);
 });
 
-test("reports negative, zero, repeated identifier and invalid date quality", () => {
-  const p = profileDataset([
-    { order_id: "A", amount: "-10", event_date: "2025-01-01" },
-    { order_id: "A", amount: "0", event_date: "not-a-date" },
-    { order_id: "B", amount: "5", event_date: "2025-02-01" }
-  ]);
-  assert.equal(p.quality.fields.amount.negativeValueCount, 1);
-  assert.equal(p.quality.fields.amount.zeroValueCount, 1);
-  assert.equal(p.quality.fields.order_id.duplicateValueCount, 1);
-  assert.equal(p.quality.fields.event_date.dateParseFailures, 1);
+test("prefers Weekly_Sales over contextual Walmart indicators such as CPI", () => {
+  const rows = [
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: 1643690.90, Holiday_Flag: 0, Temperature: 42.31, Fuel_Price: 2.572, CPI: 211.096358, Unemployment: 8.106 },
+    { Store: 1, Date: "12-02-2010", Weekly_Sales: 1641957.44, Holiday_Flag: 1, Temperature: 38.51, Fuel_Price: 2.548, CPI: 211.242170, Unemployment: 8.106 },
+    { Store: 2, Date: "19-02-2010", Weekly_Sales: 841127.55, Holiday_Flag: 0, Temperature: 39.93, Fuel_Price: 2.514, CPI: 211.289143, Unemployment: 8.106 }
+  ];
+  const p = profileDataset(rows, "Walmart.csv");
+  assert.equal(p.metric, "Weekly_Sales");
+  assert.ok(p.numericColumns.includes("CPI"));
+  assert.ok(p.numericColumns.includes("Weekly_Sales"));
+  assert.ok(p.dimensionColumns.includes("Store"));
+});
+
+test("prefers sales over contextual numeric columns regardless of header order", () => {
+  const rows = [
+    { CPI: 211.1, Fuel_Price: 2.57, Store: 1, Weekly_Sales: 1000 },
+    { CPI: 211.2, Fuel_Price: 2.58, Store: 2, Weekly_Sales: 2000 },
+    { CPI: 211.3, Fuel_Price: 2.59, Store: 1, Weekly_Sales: 3000 }
+  ];
+  assert.equal(profileDataset(rows).metric, "Weekly_Sales");
+});
+
+
+test("treats numeric Store identifiers as dimensions, not numeric measures", () => {
+  const rows = [
+    { Store: 1, Date: "05-02-2010", Weekly_Sales: 1000, CPI: 211.1 },
+    { Store: 2, Date: "12-02-2010", Weekly_Sales: 2000, CPI: 211.2 },
+    { Store: 1, Date: "19-02-2010", Weekly_Sales: 3000, CPI: 211.3 }
+  ];
+  const p = profileDataset(rows, "Walmart_Sales.csv");
+  assert.ok(!p.numericColumns.includes("Store"));
+  assert.ok(p.dimensionColumns.includes("Store"));
+  assert.equal(p.metric, "Weekly_Sales");
+  assert.equal(p.quality.fields.Store.uniqueCount, 2);
 });

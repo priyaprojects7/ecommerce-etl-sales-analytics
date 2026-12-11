@@ -42,13 +42,11 @@ function buildGeneratedChartData(chart, rows) {
   const valueField = chart.valueField || null;
   const aggregation = chart.aggregation || (chart.metric === "orders" ? "count" : "sum");
   const grouped = new Map();
-  const transactions = new Map();
-  const distinctByGroup = new Map();
 
   chartRows.forEach((row) => {
     let groupLabel = "All records";
     let sortKey = 0;
-    if ((groupField && (groupField === "date" || groupField === chart.dateField)) || chart.groupBy === "month") {
+    if (groupField === "date" || groupField === chart.dateField || chart.groupBy === "month") {
       const date = parseDateValue(row.date) || parseDateValue(row.raw?.[groupField]);
       if (!date) return;
       sortKey = new Date(date.getFullYear(), date.getMonth(), 1).getTime();
@@ -57,33 +55,6 @@ function buildGeneratedChartData(chart, rows) {
       const rawValue = row.raw?.[groupField];
       groupLabel = rawValue === null || rawValue === undefined || String(rawValue).trim() === "" ? "Missing" : String(rawValue);
     }
-
-    if (aggregation === "count_distinct") {
-      const field = chart.countDistinctField;
-      const value = field ? row.raw?.[field] : null;
-      if (value === null || value === undefined || String(value).trim() === "") return;
-      if (!distinctByGroup.has(groupLabel)) distinctByGroup.set(groupLabel, new Set());
-      distinctByGroup.get(groupLabel).add(String(value));
-      if (!grouped.has(groupLabel)) grouped.set(groupLabel, { name: groupLabel, value: 0, count: 0, sortKey });
-      grouped.get(groupLabel).count += 1;
-      return;
-    }
-
-    if (aggregation === "average_per_transaction") {
-      const transactionField = chart.transactionField;
-      const transactionId = transactionField ? row.raw?.[transactionField] : null;
-      const value = parseNumericValue(row.raw?.[valueField] ?? null);
-      if (transactionId === null || transactionId === undefined || String(transactionId).trim() === "" || value === null) return;
-      const id = String(transactionId);
-      // Aggregate line items within each group and transaction. This yields
-      // the transaction contribution for that group without dropping orders
-      // that contain items in more than one store/category/month.
-      const key = id + "\u0000" + groupLabel;
-      if (!transactions.has(key)) transactions.set(key, { value: 0, groupLabel, sortKey });
-      transactions.get(key).value += value;
-      return;
-    }
-
     const value = aggregation === "count" ? 1 : parseNumericValue(row.raw?.[valueField] ?? (valueField === "sales" ? row.sales : null));
     if (aggregation !== "count" && value === null) return;
     const entry = grouped.get(groupLabel) || { name: groupLabel, value: 0, count: 0, sortKey };
@@ -94,26 +65,9 @@ function buildGeneratedChartData(chart, rows) {
     grouped.set(groupLabel, entry);
   });
 
-  if (aggregation === "count_distinct") {
-    for (const [label, ids] of distinctByGroup.entries()) grouped.get(label).value = ids.size;
-  }
-
-  if (aggregation === "average_per_transaction") {
-    for (const transaction of transactions.values()) {
-      const label = transaction.groupLabel;
-      const entry = grouped.get(label) || { name: label, value: 0, count: 0, sortKey: transaction.sortKey };
-      entry.value += transaction.value;
-      entry.count += 1;
-      grouped.set(label, entry);
-    }
-  }
-
   const result = [...grouped.values()].map((entry) => ({
     name: entry.name,
-    value: aggregation === "count" ? entry.count
-      : aggregation === "average" || aggregation === "average_per_transaction"
-        ? (entry.count ? entry.value / entry.count : 0)
-        : entry.value,
+    value: aggregation === "count" ? entry.count : aggregation === "average" && entry.count ? entry.value / entry.count : entry.value,
     sortKey: entry.sortKey,
     records: entry.count
   }));
@@ -122,4 +76,4 @@ function buildGeneratedChartData(chart, rows) {
     .slice(0, isTimeSeries ? 48 : 20);
 }
 
-module.exports = { parseNumericValue, parseDateValue, buildGeneratedChartData };
+module.exports = { parseNumericValue, buildGeneratedChartData };

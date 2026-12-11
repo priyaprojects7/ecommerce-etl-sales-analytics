@@ -2,7 +2,7 @@ name: Python CI
 
 on:
   push:
-    branches: [main, product-redesign, integration/pulse-persistence-main]
+    branches: [main, product-redesign, feature/ivy-investigation-anomaly-intelligence]
   pull_request:
     branches: [main, product-redesign]
 
@@ -10,8 +10,6 @@ jobs:
   test:
     if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
     runs-on: ubuntu-latest
-    env:
-      PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

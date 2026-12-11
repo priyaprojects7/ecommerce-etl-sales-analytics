@@ -81,11 +81,11 @@ export async function GET(request: NextRequest) {
     const rows = await sql`SELECT d.id AS dataset_id, d.name, d.original_file_name, d.row_count,
         d.column_names, d.profile, d.quality_report, d.created_at AS dataset_created_at,
         v.id AS version_id, v.version_number, v.row_count AS version_row_count,
-        v.schema_snapshot AS version_schema_snapshot, v.quality_report AS version_quality_report,
+        v.quality_report AS version_quality_report,
         v.created_at AS version_created_at, data.records
       FROM pulse_datasets d
       INNER JOIN LATERAL (
-        SELECT id, version_number, row_count, created_at FROM pulse_dataset_versions
+        SELECT id, version_number, row_count, quality_report, created_at FROM pulse_dataset_versions
         WHERE dataset_id = d.id AND (${requestedVersion} <= 0 OR version_number = ${requestedVersion})
         ORDER BY version_number DESC LIMIT 1
       ) v ON true
@@ -103,8 +103,8 @@ export async function GET(request: NextRequest) {
       ORDER BY version_number DESC LIMIT 50`;
     return NextResponse.json({ dataset: {
       id: row.dataset_id, name: row.name, fileName: row.original_file_name,
-      rowCount: Number(row.version_row_count), columns: row.version_schema_snapshot?.columns || row.column_names || [],
-      profile: row.version_schema_snapshot?.profile || row.profile || {}, qualityReport: row.version_quality_report || row.quality_report || {},
+      rowCount: Number(row.version_row_count), columns: row.column_names || [],
+      profile: row.profile || {}, qualityReport: row.version_quality_report || row.quality_report || {},
       versionId: row.version_id, version: Number(row.version_number),
       savedAt: row.version_created_at, records: row.records || [],
       versions: (versions as any[]).map(v=>({version:Number(v.version_number),rowCount:Number(v.row_count),contentHash:v.content_hash,createdAt:v.created_at}))
@@ -143,41 +143,6 @@ export async function POST(request: NextRequest) {
     if (!workspaceId) return NextResponse.json({ error: "Your private workspace is not ready. Refresh and try again.", stage, buildCommit }, { status: 409 });
     const hash = createHash("sha256").update(serialized).digest("hex");
     const sql = getDb();
-    const existingDatasetId = body.datasetId ? String(body.datasetId) : "";
-    if (existingDatasetId) {
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existingDatasetId)) {
-        return NextResponse.json({ error: "The dataset to version is invalid." }, { status: 400 });
-      }
-      stage = "creating cleaned dataset version";
-      const versionRows = await sql`WITH owned AS (
-          SELECT id FROM pulse_datasets
-          WHERE id = ${existingDatasetId}::uuid AND workspace_id = ${workspaceId} AND status = 'active'
-          FOR UPDATE
-        ), version AS (
-          INSERT INTO pulse_dataset_versions
-            (dataset_id, version_number, content_hash, row_count, schema_snapshot, quality_report)
-          SELECT owned.id,
-            COALESCE((SELECT MAX(v.version_number) FROM pulse_dataset_versions v WHERE v.dataset_id = owned.id), 0) + 1,
-            ${hash}, ${records.length}, ${JSON.stringify({ columns, profile })}::jsonb,
-            ${JSON.stringify(qualityReport)}::jsonb
-          FROM owned
-          RETURNING id, dataset_id, version_number
-        ), stored AS (
-          INSERT INTO pulse_dataset_version_data (dataset_version_id, records, content_bytes)
-          SELECT v.id, ${serialized}::jsonb, ${bytes} FROM version v
-          RETURNING dataset_version_id
-        )
-        UPDATE pulse_datasets d
-        SET row_count = ${records.length}, column_names = ${JSON.stringify(columns)}::jsonb,
-            profile = ${JSON.stringify(profile)}::jsonb, quality_report = ${JSON.stringify(qualityReport)}::jsonb,
-            updated_at = NOW()
-        FROM version v INNER JOIN stored s ON s.dataset_version_id = v.id
-        WHERE d.id = v.dataset_id
-        RETURNING d.id AS dataset_id, v.id AS version_id, v.version_number`;
-      const savedVersion: any = versionRows[0];
-      if (!savedVersion) return NextResponse.json({ error: "Dataset not found in this workspace, or a new version could not be created." }, { status: 404 });
-      return NextResponse.json({ saved: true, datasetId: savedVersion.dataset_id, versionId: savedVersion.version_id, version: Number(savedVersion.version_number), rowCount: records.length, bytes, buildCommit }, { status: 201 });
-    }
     stage = "dataset, version, and record inserts";
     const rows = await sql`WITH dataset AS (
         INSERT INTO pulse_datasets
@@ -189,11 +154,10 @@ export async function POST(request: NextRequest) {
         RETURNING id
       ), version AS (
         INSERT INTO pulse_dataset_versions
-          (dataset_id, version_number, content_hash, row_count, schema_snapshot, quality_report)
+          (dataset_id, version_number, content_hash, row_count, quality_report)
         SELECT d.id,
           COALESCE((SELECT MAX(v.version_number) FROM pulse_dataset_versions v WHERE v.dataset_id = d.id), 0) + 1,
-          ${hash}, ${records.length}, ${JSON.stringify({ columns, profile })}::jsonb,
-          ${JSON.stringify(qualityReport)}::jsonb
+          ${hash}, ${records.length}, ${JSON.stringify(qualityReport)}::jsonb
         FROM dataset d
         RETURNING id, dataset_id, version_number
       ), stored AS (
