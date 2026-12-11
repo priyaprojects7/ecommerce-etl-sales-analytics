@@ -373,6 +373,19 @@ export default function Home() {
       return {field,ranked,top:ranked[0]||null,bottom:ranked.length>1?ranked[ranked.length-1]:null};
     }).filter(item=>item.ranked.length>0);
   },[filtered,datasetProfile]);
+  const overviewPreparedAnswers = useMemo(()=>{
+    const answers:any[]=[];
+    answers.push({question:"What is happening in this business?",answer:insightSummary.valid?`${insightSummary.metric} totals ${insightSummary.total.toLocaleString(undefined,{maximumFractionDigits:1})} across ${insightSummary.valid.toLocaleString()} usable records, averaging ${insightSummary.average.toLocaleString(undefined,{maximumFractionDigits:1})} per record. This is the measured level in the current selection; whether it is good depends on targets and business context.`:"There is no usable primary measure in the current selection, so business performance cannot yet be summarized."});
+    answers.push({question:"What changed recently?",answer:investigation&&investigation.changePercent!==null?`${investigation.metric} ${investigation.change>=0?"increased":"decreased"} by ${Math.abs(investigation.changePercent).toFixed(1)}% over the latest ${investigation.periodDays} days compared with the previous ${investigation.periodDays} days. The measured difference is ${investigation.change.toLocaleString(undefined,{maximumFractionDigits:1})}.`:"A reliable period-over-period change is not available. The selected records need usable dates and observations in both comparison windows."});
+    const driver=investigation?.drivers?.[0];
+    answers.push({question:"Which segment contributed most to the change?",answer:driver?`${driver.name} has the largest measured contribution among the groups compared: ${driver.contribution.toLocaleString(undefined,{maximumFractionDigits:1})}${driver.contributionShare===null?"":` (${driver.contributionShare.toFixed(1)}% of the net change)`}. This identifies where the change is recorded, not why it happened.`:"No segment contribution can be calculated for the current comparison window."});
+    const top=overviewSegmentRankings[0]?.top,bottom=overviewSegmentRankings[0]?.bottom,dimension=overviewSegmentRankings[0]?.field;
+    answers.push({question:"Which areas should I look at first?",answer:top&&dimension?`By total ${insightSummary.metric}, ${top.name} is the largest ${dimension.toLowerCase()} segment (${top.total.toLocaleString(undefined,{maximumFractionDigits:1})} across ${top.records} records). ${bottom&&bottom.name!==top.name?`${bottom.name} is the smallest by total. Compare per-record averages and business targets before calling either one an issue.`:"Review segment size alongside business targets before deciding where action is needed."}:"No categorical field is available for a segment ranking."});
+    const signals=automatedInsights.slice(0,2).map((item:any)=>item.summary);
+    answers.push({question:"What unusual patterns or risks were detected?",answer:signals.length?signals.join(" "):"The available automated checks did not find a strong statistical signal. This does not rule out risks that are not represented in the dataset."});
+    answers.push({question:"What should the team do next?",answer:[...(investigation?.change<0?["Review the groups contributing most to the decline and check operational context."]:[]),...(automatedInsights.some((item:any)=>item.type==="concentration")?["Assess dependency on the leading segment."]:[]),...((anomalySignals?.count||0)>0?["Validate unusual source records with the data owner before changing them."]:[]),...(insightSummary.missing>0?["Check whether missing fields affect the decisions being made."]:[]),"Confirm explanations with business owners before treating an association as a cause."].slice(0,3).join(" ")});
+    return answers;
+  },[insightSummary,investigation,overviewSegmentRankings,automatedInsights,anomalySignals]);
   const totalSales = filtered.reduce((a,r)=>a+r.sales,0);
   const isRetailDataset = datasetProfile.kind === "Retail / sales";
   const hasOrderIdentifier = Boolean(datasetProfile.orderIdColumn);
@@ -940,16 +953,14 @@ export default function Home() {
             </div>
           </div>
           <div style={{marginTop:15,borderTop:"1px solid #edf1f6",paddingTop:14}}>
-            <div className="panel-kicker">ANSWERS TO THE QUESTIONS TEAMS ASK MOST</div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:9,marginTop:10}}>
-              {[
-                "Summarize this dataset for a non-technical manager.",
-                "What changed most, and which segments contributed to it?",
-                "Which products, stores, customers or regions need attention?",
-                "What unusual patterns or data risks should I know about?",
-                "What actions should the business take next?",
-                "What explains the change, and what evidence is still missing?"
-              ].map(question=><button key={question} className="secondary-btn compact" style={{textAlign:"left",whiteSpace:"normal",minHeight:42}} onClick={()=>{setChatInput(question);setChatOpen(true);}}>{question}</button>)}
+            <div className="panel-kicker">ANSWERS READY FOR YOUR TEAM</div>
+            <h3 style={{fontSize:15,margin:"7px 0 10px"}}>Common questions, already answered</h3>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:10,marginTop:10}}>
+              {overviewPreparedAnswers.map((item:any,index:number)=><div key={item.question} style={{border:"1px solid #e3e9f2",borderRadius:11,padding:13,background:"#fbfcfe"}}>
+                <b style={{fontSize:12,color:"#344761"}}>{item.question}</b>
+                <p style={{fontSize:11,color:"#718096",lineHeight:1.55,marginTop:7}}>{item.answer}</p>
+                <button className="text-btn" style={{marginTop:5}} onClick={()=>{setChatInput(item.question+" Explain this further, show the supporting records, and tell me what additional context is needed.");setChatOpen(true);}}>Explore with Ivy</button>
+              </div>)}
             </div>
           </div>
           <div style={{fontSize:10,color:"#8793a5",marginTop:14}}>Prepared from {filtered.length.toLocaleString()} selected records. Findings are descriptive. Contributions show where a change is recorded; causal explanations require supporting fields or business context. Recommendations are review steps, not automatic decisions.</div>
