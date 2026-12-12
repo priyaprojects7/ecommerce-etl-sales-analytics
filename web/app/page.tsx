@@ -120,6 +120,8 @@ export default function Home() {
   const authPending = authState.isPending;
   const [workspaceName,setWorkspaceName] = useState("Private workspace");
   const [rows,setRows] = useState<Order[]>(demo);
+  const [outlierReviewOpen,setOutlierReviewOpen] = useState(false);
+  const [outlierDecisions,setOutlierDecisions] = useState<Record<string,string>>({});
   const [dataset,setDataset] = useState("Demo commerce dataset");
   const [savedDatasetId,setSavedDatasetId] = useState<string|null>(null);
   const [sqlQuestion,setSqlQuestion] = useState("");
@@ -351,7 +353,7 @@ export default function Home() {
     const quantile=(p:number)=>values[Math.floor((values.length-1)*p)].value;
     const q1=quantile(.25),median=quantile(.5),q3=quantile(.75),iqr=q3-q1,lower=q1-1.5*iqr,upper=q3+1.5*iqr;
     const flagged=values.filter(item=>item.value<lower||item.value>upper).sort((a,b)=>Math.abs(b.value-median)-Math.abs(a.value-median));
-    return {field,count:flagged.length,valid:values.length,lower,upper,median,examples:flagged.slice(0,5)};
+    return {field,count:flagged.length,valid:values.length,lower,upper,median,q1,q3,iqr,examples:flagged};
   },[filtered,datasetProfile.metric]);
 
   const automatedInsights = useMemo(()=>discoverInsights(filtered,{valueAccessor:(row:any)=>row.raw?.[datasetProfile.metric]??row.sales,dateAccessor:(row:any)=>datasetProfile.dateColumn?row.raw?.[datasetProfile.dateColumn]??row.date:row.date,groupAccessor:(row:any)=>{const field=datasetProfile.dimensionColumns?.[0];return field?row.raw?.[field]??"Unspecified": "All records";},metricLabel:datasetProfile.metric||"Record count",numericColumns:datasetProfile.numericColumns||[]}),[filtered,datasetProfile]);
@@ -945,7 +947,7 @@ export default function Home() {
                 <p style={{fontSize:11,color:"#718096",lineHeight:1.5,marginTop:4}}>{item.summary}</p>
                 <p style={{fontSize:10,color:"#9aa4b2",marginTop:3}}>{item.caveat}</p>
               </div>)}
-              {anomalySignals?.count>0&&<p style={{fontSize:11,color:"#9a6a27",marginTop:8}}>{anomalySignals.count} unusual {anomalySignals.field} values fall outside the statistical review range. They need checking, not automatic removal.</p>}
+              {anomalySignals?.count>0&&<div style={{marginTop:8}}><p style={{fontSize:11,color:"#9a6a27"}}>{anomalySignals.count} unusual {anomalySignals.field} values fall outside the statistical review range. They need checking, not automatic removal.</p><button className="text-btn" style={{marginTop:7}} onClick={()=>setOutlierReviewOpen(true)}>Review {anomalySignals.count} flagged records <ChevronRight size={13}/></button></div>}
               {!automatedInsights.length&&!(anomalySignals?.count>0)&&<p style={{fontSize:12,color:"#8491a4"}}>No strong statistical warning was detected by the available checks. This does not rule out risks the dataset cannot measure.</p>}
             </div>
           </div>
